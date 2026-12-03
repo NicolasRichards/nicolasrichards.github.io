@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>What TCM Showed — Nicolas Richards</title>
+  <meta name="description" content="Every film Turner Classic Movies has aired since 2021, charted by decade, title, director, actor and writer. Updated nightly.">
+  <link rel="canonical" href="https://nicolasrichards.com/tcm/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://nicolasrichards.com/tcm/">
+  <meta property="og:title" content="What TCM Showed">
+  <meta property="og:description" content="Every film Turner Classic Movies has aired since 2021, charted and downloadable. Updated nightly.">
+  <meta property="og:site_name" content="Nicolas Richards">
+  <link rel="stylesheet" href="../style.css">
+<style>
+  /* Chart layer only -- everything else inherits the site stylesheet. */
+  .tcm{max-width:none; margin:0; padding:0}
+  .tcm h2{color:var(--heading); font-family:'Playfair Display',Georgia,serif;
+          font-size:1.5rem; margin:0 0 .3rem}
+  .tcm .note{color:var(--text-muted); font-size:.95rem; margin:0 0 1.1rem; max-width:62ch}
+  .tcm section{padding:2.2rem 0; border-bottom:1px solid var(--border)}
+  .ui{font-family:'Lora',Georgia,serif}
+
+  #controls{position:sticky; top:var(--nav-h,60px); z-index:50; background:var(--bg-nav);
+            border-bottom:1px solid var(--border); border-top:1px solid var(--border);
+            padding:.7rem 1.5rem; margin:0 -1.5rem}
+  .ctl-row{display:flex; flex-wrap:wrap; gap:.8rem; align-items:center}
+  .years{display:flex; flex-wrap:wrap; gap:.4rem}
+  .yr{cursor:pointer; border:1px solid var(--border); background:transparent;
+      color:var(--text-muted); padding:.45rem .85rem; border-radius:999px;
+      font-family:'Lora',Georgia,serif; font-size:.82rem; letter-spacing:.05em;
+      transition:.15s}
+  .yr:hover{color:var(--accent-hov); border-color:var(--accent)}
+  .yr[aria-pressed="true"]{background:var(--accent); border-color:var(--accent); color:#131110}
+  .seg{display:inline-flex; border:1px solid var(--border); border-radius:6px; overflow:hidden}
+  .seg button{cursor:pointer; border:0; background:transparent; color:var(--text-muted);
+    padding:.5rem .9rem; font-family:'Lora',Georgia,serif; font-size:.85rem}
+  .seg button[aria-pressed="true"]{background:var(--accent); color:#131110}
+  .muted{color:var(--text-muted); font-size:.85rem}
+
+  .chart{width:100%; display:block; overflow:visible}
+  .bar{fill:var(--accent)}
+  .bar:hover{fill:var(--accent-hov)}
+  .track{fill:var(--bg-card)}
+  .lbl{font-family:'Lora',Georgia,serif; font-size:.82rem; fill:var(--text)}
+  .val{font-family:'Lora',Georgia,serif; font-size:.78rem; fill:var(--text-muted)}
+  .axis{font-family:'Lora',Georgia,serif; font-size:.75rem; fill:var(--text-muted)}
+  .gridline{stroke:var(--border)}
+  #tip{position:fixed; pointer-events:none; opacity:0; transition:opacity .1s;
+    background:var(--bg-card); color:var(--text); border:1px solid var(--border);
+    border-radius:6px; padding:.5rem .7rem; font-family:'Lora',Georgia,serif;
+    font-size:.85rem; line-height:1.4; box-shadow:0 8px 28px rgba(0,0,0,.5);
+    z-index:200; max-width:17rem}
+  #tip strong{color:var(--heading)}
+  details{margin-top:.8rem}
+  summary{cursor:pointer; color:var(--text-muted); font-size:.85rem}
+  table{border-collapse:collapse; margin-top:.7rem; font-size:.85rem; width:100%}
+  th,td{text-align:left; padding:.3rem 1rem .3rem 0; border-bottom:1px solid var(--border)}
+  th{color:var(--text-muted); font-weight:400}
+  button.dl{cursor:pointer; background:transparent; color:var(--accent);
+    border:1px solid var(--accent); border-radius:6px; padding:.6rem 1.1rem;
+    font-family:'Lora',Georgia,serif; font-size:.9rem; letter-spacing:.04em}
+  button.dl:hover{background:var(--accent); color:#131110}
+  button.dl[disabled]{opacity:.5; cursor:default}
+  ul.caveats{color:var(--text-muted); font-size:.95rem; max-width:62ch; padding-left:1.1em}
+  ul.caveats li{margin-bottom:.6rem}
+  .tcm footer{color:var(--text-muted); font-size:.82rem; padding:1.8rem 0 3rem}
+  .loading{color:var(--text-muted); padding:3rem 0}
+</style>
+</head>
+<body>
+
+<header>
+  <nav>
+    <a href="../index.html" class="nav-brand">Nicolas Richards</a>
+    <ul class="nav-links">
+      <li><a href="../index.html">Home</a></li>
+      <li><a href="../books.html">Books</a></li>
+      <li><a href="../tranith-argan-maps.html">Maps</a></li>
+      <li><a href="../essays.html">Essays</a></li>
+      <li><a href="../apps.html">Apps</a></li>
+      <li><a href="index.html" class="active">TCM</a></li>
+      <li><a href="../about.html">Me</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main>
+  <div class="tcm">
+    <section style="border-bottom:none; padding-bottom:.6rem">
+      <p class="note" style="letter-spacing:.08em; text-transform:uppercase; font-size:.8rem; margin-bottom:.5rem">A classic film archive</p>
+      <h1 style="font-family:'Playfair Display',Georgia,serif; color:var(--heading); font-size:2.4rem; line-height:1.15; margin:0 0 .6rem">What TCM Showed</h1>
+      <p style="max-width:62ch">Every film Turner Classic Movies has aired since February 2021 &mdash;
+      <span id="headline"></span> Built from TCM&rsquo;s own published schedules, refreshed every morning.</p>
+    </section>
+  </div>
+
+  <div id="controls">
+    <div class="tcm">
+      <div class="ctl-row">
+        <div class="years" id="years"></div>
+        <span class="muted" id="selSummary"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="tcm">
+    <div id="app" class="loading">Loading the archive&hellip;</div>
+    <div id="main" hidden>
+
+      <section>
+        <h2>Films by decade</h2>
+        <p class="note" id="decadeNote"></p>
+        <div class="ctl-row" style="margin-bottom:1.2rem">
+          <div class="seg" id="measure">
+            <button data-m="airings" aria-pressed="true">Airings</button>
+            <button data-m="titles" aria-pressed="false">Distinct films</button>
+          </div>
+        </div>
+        <svg class="chart" id="cDecade"></svg>
+        <details><summary>Show as table</summary><div id="tDecade"></div></details>
+      </section>
+
+      <section>
+        <h2>Most-aired films</h2>
+        <p class="note">The twenty titles TCM returned to most often.</p>
+        <svg class="chart" id="cFilms"></svg>
+        <details><summary>Show as table</summary><div id="tFilms"></div></details>
+      </section>
+
+      <section>
+        <h2>Most-aired directors</h2>
+        <p class="note">Counted once per airing of each film they directed.</p>
+        <svg class="chart" id="cDirector"></svg>
+        <details><summary>Show as table</summary><div id="tDirector"></div></details>
+      </section>
+
+      <section>
+        <h2>Most-aired actors</h2>
+        <p class="note" id="actorNote"></p>
+        <svg class="chart" id="cCast"></svg>
+        <details><summary>Show as table</summary><div id="tCast"></div></details>
+      </section>
+
+      <section>
+        <h2>Most-aired writers</h2>
+        <p class="note">Writing credits come from The Movie Database rather than TCM,
+        so coverage here is thinner than for cast and directors.</p>
+        <svg class="chart" id="cWriter"></svg>
+        <details><summary>Show as table</summary><div id="tWriter"></div></details>
+      </section>
+
+      <section>
+        <h2>Take the data</h2>
+        <p class="note">Both downloads cover only the years currently selected above.</p>
+        <div class="ctl-row">
+          <button class="dl" id="dlSummary">Film summary (CSV)</button>
+          <button class="dl" id="dlDetail">Every airing, with dates (CSV)</button>
+          <span class="muted" id="dlNote"></span>
+        </div>
+      </section>
+
+      <section>
+        <h2>How this was built</h2>
+        <p class="note">TCM publishes a monthly <em>Now Playing</em> guide listing every film
+        it intends to air. Those guides, going back to 2021, are the backbone of this archive.
+        Since November 2026 a machine here also captures TCM&rsquo;s live schedule each night,
+        which is richer &mdash; it carries exact times, cast and directors. Credits are
+        completed from The Movie Database.</p>
+        <p class="note"><strong>Worth knowing before drawing conclusions:</strong></p>
+        <ul class="caveats" id="caveats"></ul>
+      </section>
+
+      <footer>
+        <span id="built"></span> &middot; Not affiliated with Turner Classic Movies or
+        Warner&nbsp;Bros. Discovery. Schedule data is TCM&rsquo;s; credits from
+        The Movie Database.
+      </footer>
+    </div>
+  </div>
+</main>
+<div id="tip" role="status"></div>
+
+<script>
+const DATA='data/';
+const S={meta:null,titles:{},plays:{},people:{},years:[],sel:new Set(),measure:'airings'};
+const $=s=>document.querySelector(s);
+const fmt=n=>n.toLocaleString();
+const esc=s=>(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+async function boot(){
+  try{
+    S.meta=await (await fetch(DATA+'meta.json')).json();
+    S.years=S.meta.years;
+    const jobs=[];
+    S.meta.decades.forEach(d=>jobs.push(fetch(`${DATA}titles-${d}.json`).then(r=>r.json())
+      .then(o=>Object.assign(S.titles,o))));
+    S.years.forEach(y=>jobs.push(fetch(`${DATA}plays-${y}.json`).then(r=>r.json())
+      .then(o=>S.plays[y]=o)));
+    ['director','cast','writer'].forEach(k=>jobs.push(
+      fetch(`${DATA}people-${k}.json`).then(r=>r.json()).then(o=>S.people[k]=o)));
+    await Promise.all(jobs);
+  }catch(e){ $('#app').textContent='Could not load the archive data.'; return; }
+  S.years.forEach(y=>S.sel.add(y));
+  buildYears();
+  $('#headline').textContent=`${fmt(S.meta.airings)} airings of ${fmt(S.meta.titles)} different films.`;
+  $('#built').textContent='Updated '+S.meta.built.replace('T',' ');
+  $('#actorNote').textContent=`Counted once per airing, limited to the top `+
+    `${S.meta.cast_billing_depth} billed roles so character actors don't crowd out leads.`;
+  S.meta.caveats.forEach(c=>{const li=document.createElement('li');li.textContent=c;$('#caveats').append(li)});
+  $('#app').hidden=true; $('#main').hidden=false;
+  render();
+}
+
+function buildYears(){
+  const host=$('#years');
+  const all=document.createElement('button');
+  all.className='yr'; all.textContent='All years'; all.id='allYears';
+  all.setAttribute('aria-pressed','true');
+  all.onclick=()=>{S.years.forEach(y=>S.sel.add(y)); render()};
+  host.append(all);
+  S.years.forEach(y=>{
+    const b=document.createElement('button');
+    b.className='yr'; b.textContent=y; b.dataset.y=y; b.setAttribute('aria-pressed','true');
+    b.onclick=()=>{ S.sel.has(y)?S.sel.delete(y):S.sel.add(y);
+      if(!S.sel.size) S.sel.add(y); render(); };
+    host.append(b);
+  });
+}
+function syncYears(){
+  document.querySelectorAll('.yr[data-y]').forEach(b=>
+    b.setAttribute('aria-pressed', S.sel.has(b.dataset.y)?'true':'false'));
+  $('#allYears').setAttribute('aria-pressed', S.sel.size===S.years.length?'true':'false');
+  const n=S.sel.size;
+  $('#selSummary').textContent = n===S.years.length
+    ? `all ${n} years` : `${[...S.sel].sort().join(', ')}`;
+}
+
+const selYears=()=>S.years.filter(y=>S.sel.has(y));
+function filmTotals(){
+  const t={};
+  selYears().forEach(y=>{const p=S.plays[y]||{}; for(const id in p) t[id]=(t[id]||0)+p[id];});
+  return t;
+}
+function decadeRows(){
+  const totals=filmTotals(), byDec={};
+  for(const id in totals){
+    const rec=S.titles[id]; if(!rec) continue;
+    const d=Math.floor(rec[1]/10)*10;
+    byDec[d]=byDec[d]||{airings:0,titles:0};
+    byDec[d].airings+=totals[id]; byDec[d].titles+=1;
+  }
+  return Object.keys(byDec).map(Number).sort((a,b)=>a-b)
+    .map(d=>({label:d+'s', value:byDec[d][S.measure]}));
+}
+function topFilms(n=20){
+  const t=filmTotals();
+  return Object.entries(t).filter(([id])=>S.titles[id])
+    .sort((a,b)=>b[1]-a[1]||S.titles[a[0]][0].localeCompare(S.titles[b[0]][0]))
+    .slice(0,n).map(([id,v])=>({label:S.titles[id][0], sub:'('+S.titles[id][1]+')', value:v}));
+}
+function topPeople(role,n=20){
+  const t={};
+  selYears().forEach(y=>(S.people[role][y]||[]).forEach(([p,c])=>t[p]=(t[p]||0)+c));
+  return Object.entries(t).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))
+    .slice(0,n).map(([p,v])=>({label:p, value:v}));
+}
+
+const tip=$('#tip');
+function showTip(e,html){ tip.innerHTML=html; tip.style.opacity=1;
+  let x=e.clientX+14, y=e.clientY+14;
+  if(x+tip.offsetWidth>innerWidth-12) x=e.clientX-tip.offsetWidth-14;
+  if(y+tip.offsetHeight>innerHeight-12) y=e.clientY-tip.offsetHeight-14;
+  tip.style.left=x+'px'; tip.style.top=y+'px'; }
+const hideTip=()=>tip.style.opacity=0;
+function wire(svg,unit){
+  svg.querySelectorAll('.bar').forEach(b=>{
+    b.onmousemove=e=>showTip(e,`<strong>${b.dataset.t}</strong><br>${fmt(+b.dataset.v)} ${unit}`);
+    b.onmouseleave=hideTip; });
+}
+
+function barsVertical(svg,rows,unit){
+  const W=svg.clientWidth||860, H=300, PADL=48, PADT=26, PADB=34;
+  const max=Math.max(1,...rows.map(r=>r.value));
+  const plot=H-PADT-PADB, bw=(W-PADL)/rows.length;
+  let g='';
+  for(let i=0;i<=4;i++){
+    const y=PADT+plot*(i/4), v=Math.round(max*(1-i/4));
+    g+=`<line class="gridline" x1="${PADL}" x2="${W}" y1="${y}" y2="${y}"/>`
+      +`<text class="axis" x="0" y="${y+4}">${fmt(v)}</text>`;
+  }
+  rows.forEach((r,i)=>{
+    const h=plot*(r.value/max), x=PADL+i*bw+3, y=PADT+plot-h, w=Math.max(1,bw-8);
+    g+=`<rect class="bar" x="${x}" y="${y}" width="${w}" height="${Math.max(1,h)}" rx="4"
+         data-t="${r.label}" data-v="${r.value}"/>`
+      +`<text class="axis" x="${x+w/2}" y="${H-10}" text-anchor="middle">${r.label}</text>`
+      +`<text class="val" x="${x+w/2}" y="${y-6}" text-anchor="middle">${fmt(r.value)}</text>`;
+  });
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`); svg.setAttribute('height',H);
+  svg.innerHTML=g; wire(svg,unit);
+}
+
+function barsHorizontal(svg,rows,unit){
+  const W=svg.clientWidth||860, BH=29, LW=Math.min(300,W*0.40), H=rows.length*BH+10;
+  const max=Math.max(1,...rows.map(r=>r.value)), avail=W-LW-58;
+  let g='';
+  rows.forEach((r,i)=>{
+    const y=i*BH+3, w=Math.max(2,avail*(r.value/max));
+    const nm=(r.label||'').length>42?r.label.slice(0,41)+'…':r.label;
+    g+=`<text class="lbl" x="${LW-12}" y="${y+BH/2+4}" text-anchor="end">${esc(nm)}`
+      +(r.sub?` <tspan class="axis">${r.sub}</tspan>`:'')+`</text>`
+      +`<rect class="track" x="${LW}" y="${y+5}" width="${avail}" height="${BH-12}" rx="3"/>`
+      +`<rect class="bar" x="${LW}" y="${y+5}" width="${w}" height="${BH-12}" rx="3"
+         data-t="${esc(r.label)}" data-v="${r.value}"/>`
+      +`<text class="val" x="${LW+w+8}" y="${y+BH/2+4}">${fmt(r.value)}</text>`;
+  });
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`); svg.setAttribute('height',H);
+  svg.innerHTML=g; wire(svg,unit);
+}
+
+function table(host,rows,cols){
+  host.innerHTML='<table><thead><tr>'+cols.map(c=>`<th>${c}</th>`).join('')+
+    '</tr></thead><tbody>'+rows.map(r=>
+      `<tr><td>${esc(r.label)} ${r.sub||''}</td><td>${fmt(r.value)}</td></tr>`).join('')+'</tbody></table>';
+}
+
+function render(){
+  syncYears();
+  const dr=decadeRows();
+  $('#decadeNote').textContent = S.measure==='airings'
+    ? 'Counting airings — how much screen time TCM gave each decade. A decade can loom large because a handful of favourites are replayed constantly.'
+    : 'Counting distinct films — how many different titles from each decade appear at all. A film shown twenty times counts once.';
+  barsVertical($('#cDecade'),dr,S.measure==='airings'?'airings':'distinct films');
+  table($('#tDecade'),dr,['Decade',S.measure==='airings'?'Airings':'Films']);
+  const f=topFilms(); barsHorizontal($('#cFilms'),f,'airings'); table($('#tFilms'),f,['Film','Airings']);
+  [['director','Director'],['cast','Cast'],['writer','Writer']].forEach(([k,L])=>{
+    const rows=topPeople(k), svg=$('#c'+L);
+    if(!rows.length){ svg.setAttribute('height',54);
+      svg.innerHTML=`<text class="axis" x="0" y="28">No credits yet for the selected years.</text>`; }
+    else barsHorizontal(svg,rows,'airings');
+    table($('#t'+L),rows,[L,'Airings']);
+  });
+  $('#dlNote').textContent=`${S.sel.size} year${S.sel.size>1?'s':''} selected`;
+}
+
+function download(name,text){
+  const b=new Blob([text],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(b); a.download=name; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+const q=v=>`"${String(v==null?'':v).replace(/"/g,'""')}"`;
+const tag=()=>[...S.sel].sort().join('-');
+
+$('#dlSummary').onclick=()=>{
+  const t=filmTotals(), rows=[['title','release_year','decade','category','airings']];
+  Object.entries(t).sort((a,b)=>b[1]-a[1]).forEach(([id,v])=>{
+    const r=S.titles[id]; if(r) rows.push([r[0],r[1],Math.floor(r[1]/10)*10+'s',r[2],v]); });
+  download(`tcm-films-${tag()}.csv`, rows.map(r=>r.map(q).join(',')).join('\n'));
+};
+$('#dlDetail').onclick=async e=>{
+  const btn=e.currentTarget, was=btn.textContent;
+  btn.textContent='Preparing…'; btn.disabled=true;
+  try{
+    const parts=await Promise.all(selYears().map(y=>
+      fetch(`${DATA}airings-${y}.json`).then(r=>r.json())));
+    const rows=[['date','title','release_year','category']];
+    parts.flat().forEach(([d,id])=>{const t=S.titles[id]; if(t) rows.push([d,t[0],t[1],t[2]]);});
+    download(`tcm-airings-${tag()}.csv`, rows.map(r=>r.map(q).join(',')).join('\n'));
+  }catch(err){ alert('Could not build that file.'); }
+  btn.textContent=was; btn.disabled=false;
+};
+$('#measure').onclick=e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  S.measure=b.dataset.m;
+  $('#measure').querySelectorAll('button').forEach(x=>
+    x.setAttribute('aria-pressed', x===b?'true':'false'));
+  render();
+};
+function syncNavHeight(){
+  const h=document.querySelector('body > header');
+  if(h) document.documentElement.style.setProperty('--nav-h', h.offsetHeight+'px');
+}
+syncNavHeight();
+addEventListener('resize',syncNavHeight);
+addEventListener('resize',()=>{clearTimeout(window._rz);window._rz=setTimeout(render,180)});
+boot();
+</script>
+</body>
+</html>
