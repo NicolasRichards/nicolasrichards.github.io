@@ -66,6 +66,47 @@
   ul.caveats li{margin-bottom:.6rem}
   .tcm footer{color:var(--text-muted); font-size:.82rem; padding:1.8rem 0 3rem}
   .loading{color:var(--text-muted); padding:3rem 0}
+
+  /* hero + contents */
+  .hero{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2.4rem; align-items:start}
+  @media(max-width:780px){ .hero{grid-template-columns:1fr; gap:1.4rem} }
+  .toc{display:block; border:1px solid var(--border); border-radius:8px;
+    background:var(--bg-card); padding:1rem 1.2rem; min-width:13.5rem}
+  .toc:empty{display:none}
+  .toc ol{display:block; list-style:none; margin:0; padding:0; font-size:.95rem}
+  .toc li{display:block; margin:0 0 .4rem; padding:0}
+  .toc li:last-child{margin-bottom:0}
+  .toc a{color:var(--accent); text-decoration:none}
+  .toc a:hover{color:var(--accent-hov); text-decoration:underline}
+  /* clear the sticky header + year bar when jumping to a section */
+  .tcm section{scroll-margin-top:calc(var(--nav-h,60px) + var(--ctl-h,56px) + 12px)}
+  @media(prefers-reduced-motion:no-preference){ html{scroll-behavior:smooth} }
+
+  /* film lookup */
+  .look{display:flex; flex-wrap:wrap; gap:.7rem; align-items:center; margin-bottom:.9rem}
+  .look input[type=search], .look select{
+    font-family:'Lora',Georgia,serif; font-size:1rem; color:var(--text);
+    background:var(--bg-card); border:1px solid var(--border); border-radius:6px;
+    padding:.65rem .8rem}
+  .look input[type=search]{flex:1 1 19rem; min-width:11rem}
+  .look input[type=search]:focus,.look select:focus{outline:none; border-color:var(--accent)}
+  ul.hits{list-style:none; padding:0; margin:.1rem 0 0}
+  ul.hits li{margin:0 0 .4rem}
+  button.hit{cursor:pointer; display:block; width:100%; text-align:left;
+    background:transparent; border:1px solid var(--border); border-radius:6px;
+    padding:.6rem .8rem; color:var(--text); font-family:'Lora',Georgia,serif; font-size:.95rem}
+  button.hit:hover{border-color:var(--accent); color:var(--accent-hov)}
+  .sub{color:var(--text-muted); font-size:.85rem}
+  .found{border:1px solid var(--border); border-radius:8px; background:var(--bg-card);
+    padding:1.1rem 1.2rem; margin-top:.2rem}
+  .found h3{font-family:'Playfair Display',Georgia,serif; color:var(--heading);
+    font-size:1.3rem; margin:0 0 .5rem; line-height:1.25}
+  .bignum{font-family:'Playfair Display',Georgia,serif; color:var(--accent);
+    font-size:2.1rem; line-height:1}
+  ol.dates{margin:.9rem 0 0; padding-left:1.7em; font-size:.93rem;
+    columns:2; column-gap:2.2rem}
+  ol.dates li{margin-bottom:.25rem; break-inside:avoid}
+  @media(max-width:620px){ ol.dates{columns:1} }
 </style>
 </head>
 <body>
@@ -88,10 +129,15 @@
 <main>
   <div class="tcm">
     <section style="border-bottom:none; padding-bottom:.6rem">
-      <p class="note" style="letter-spacing:.08em; text-transform:uppercase; font-size:.8rem; margin-bottom:.5rem">A classic film archive</p>
-      <h1 style="font-family:'Playfair Display',Georgia,serif; color:var(--heading); font-size:2.4rem; line-height:1.15; margin:0 0 .6rem">What TCM Showed</h1>
-      <p style="max-width:62ch">Every film Turner Classic Movies has aired since February 2021 &mdash;
-      <span id="headline"></span> Built from TCM&rsquo;s own published schedules, refreshed every morning.</p>
+      <div class="hero">
+        <div>
+          <p class="note" style="letter-spacing:.08em; text-transform:uppercase; font-size:.8rem; margin-bottom:.5rem">A classic film archive</p>
+          <h1 style="font-family:'Playfair Display',Georgia,serif; color:var(--heading); font-size:2.4rem; line-height:1.15; margin:0 0 .6rem">What TCM Showed</h1>
+          <p style="max-width:62ch; margin-bottom:0">Every film Turner Classic Movies has aired since February 2021 &mdash;
+          <span id="headline"></span> Built from TCM&rsquo;s own published schedules, refreshed every morning.</p>
+        </div>
+        <div class="toc" id="toc" role="navigation" aria-label="On this page"></div>
+      </div>
     </section>
   </div>
 
@@ -119,6 +165,22 @@
         </div>
         <svg class="chart" id="cDecade"></svg>
         <details><summary>Show as table</summary><div id="tDecade"></div></details>
+      </section>
+
+      <section>
+        <h2>Look up a film</h2>
+        <p class="note">Has TCM shown it, and when? Spelling need not be exact.
+        Add a release year if two films share a title. This covers every year in the
+        archive, whatever is selected above.</p>
+        <div class="look">
+          <input type="search" id="q" autocomplete="off" spellcheck="false"
+                 placeholder="e.g. philadelphia story" aria-label="Film title">
+          <select id="qy" aria-label="Release year">
+            <option value="">Any release year</option>
+          </select>
+        </div>
+        <div id="hits" aria-live="polite"></div>
+        <div id="found"></div>
       </section>
 
       <section>
@@ -151,7 +213,7 @@
       </section>
 
       <section>
-        <h2>Take the data</h2>
+        <h2>Download this data</h2>
         <p class="note">Both downloads cover only the years currently selected above.</p>
         <div class="ctl-row">
           <button class="dl" id="dlSummary">Film summary (CSV)</button>
@@ -186,7 +248,8 @@ const DATA='data/';
 const S={meta:null,titles:{},plays:{},people:{},years:[],sel:new Set(),measure:'airings'};
 const $=s=>document.querySelector(s);
 const fmt=n=>n.toLocaleString();
-const esc=s=>(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const clean=s=>String(s==null?'':s).replace(/[\u0000-\u001f\u007f]/g,'').trim();
+const esc=s=>clean(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 async function boot(){
   try{
@@ -203,12 +266,14 @@ async function boot(){
   }catch(e){ $('#app').textContent='Could not load the archive data.'; return; }
   S.years.forEach(y=>S.sel.add(y));
   buildYears();
+  buildYearPicker();
   $('#headline').textContent=`${fmt(S.meta.airings)} airings of ${fmt(S.meta.titles)} different films.`;
   $('#built').textContent='Updated '+S.meta.built.replace('T',' ');
   $('#actorNote').textContent=`Counted once per airing, limited to the top `+
     `${S.meta.cast_billing_depth} billed roles so character actors don't crowd out leads.`;
   S.meta.caveats.forEach(c=>{const li=document.createElement('li');li.textContent=c;$('#caveats').append(li)});
   $('#app').hidden=true; $('#main').hidden=false;
+  buildToc();
   render();
 }
 
@@ -300,13 +365,53 @@ function barsVertical(svg,rows,unit){
   svg.innerHTML=g; wire(svg,unit);
 }
 
+let _mc=null;
+function measure(s,px){
+  if(!_mc) _mc=document.createElement('canvas').getContext('2d');
+  _mc.font=px+"px 'Lora',Georgia,serif";
+  return _mc.measureText(s||'').width;
+}
+function fitText(s,maxPx,px){
+  s=s||'';
+  if(maxPx<=0) return '';
+  if(measure(s,px)<=maxPx) return s;
+  let lo=0,hi=s.length;
+  while(lo<hi){ const mid=(lo+hi+1)>>1;
+    if(measure(s.slice(0,mid)+'…',px)<=maxPx) lo=mid; else hi=mid-1; }
+  return lo?s.slice(0,lo).replace(/\s+$/,'')+'…':'…';
+}
+
+/* Narrow screens: title on its own full-width line, bar beneath it.
+   Keeps long titles whole instead of running them off the left edge. */
+function barsStacked(svg,rows,unit){
+  const W=svg.clientWidth||340, RH=48, BARH=13, H=rows.length*RH+6;
+  const max=Math.max(1,...rows.map(r=>r.value));
+  let g='';
+  rows.forEach((r,i)=>{
+    const y=i*RH+4, w=Math.max(2,W*(r.value/max));
+    const vTxt=fmt(r.value), vW=measure(vTxt,12.5)+10;
+    const subW=r.sub?measure(' '+r.sub,12.5):0;
+    const nm=fitText(r.label,W-vW-subW,13);
+    g+=`<text class="lbl" x="0" y="${y+13}">${esc(nm)}`
+      +(r.sub?` <tspan class="axis">${esc(r.sub)}</tspan>`:'')+`</text>`
+      +`<text class="val" x="${W}" y="${y+13}" text-anchor="end">${vTxt}</text>`
+      +`<rect class="track" x="0" y="${y+22}" width="${W}" height="${BARH}" rx="3"/>`
+      +`<rect class="bar" x="0" y="${y+22}" width="${w}" height="${BARH}" rx="3"
+         data-t="${esc(r.label)}" data-v="${r.value}"/>`;
+  });
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`); svg.setAttribute('height',H);
+  svg.innerHTML=g; wire(svg,unit);
+}
+
 function barsHorizontal(svg,rows,unit){
-  const W=svg.clientWidth||860, BH=29, LW=Math.min(300,W*0.40), H=rows.length*BH+10;
+  const W=svg.clientWidth||860;
+  if(W<560) return barsStacked(svg,rows,unit);
+  const BH=29, LW=Math.min(300,W*0.40), H=rows.length*BH+10;
   const max=Math.max(1,...rows.map(r=>r.value)), avail=W-LW-58;
   let g='';
   rows.forEach((r,i)=>{
     const y=i*BH+3, w=Math.max(2,avail*(r.value/max));
-    const nm=(r.label||'').length>42?r.label.slice(0,41)+'…':r.label;
+    const nm=fitText(r.label, LW-12-(r.sub?measure(' '+r.sub,12.5):0), 13);
     g+=`<text class="lbl" x="${LW-12}" y="${y+BH/2+4}" text-anchor="end">${esc(nm)}`
       +(r.sub?` <tspan class="axis">${r.sub}</tspan>`:'')+`</text>`
       +`<rect class="track" x="${LW}" y="${y+5}" width="${avail}" height="${BH-12}" rx="3"/>`
@@ -377,14 +482,179 @@ $('#measure').onclick=e=>{
     x.setAttribute('aria-pressed', x===b?'true':'false'));
   render();
 };
+/* ---------------- film lookup ---------------------------------------- */
+const norm=s=>clean(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+  .toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const noArt=s=>s.replace(/^(the|a|an) /,'');
+let IDX=null; const AIR={};
+
+function buildYearPicker(){
+  const ys=[...new Set(Object.values(S.titles).map(r=>r[1]))]
+    .filter(y=>y).sort((a,b)=>b-a);
+  const sel=$('#qy');
+  ys.forEach(y=>{const o=document.createElement('option');
+    o.value=String(y); o.textContent=y; sel.append(o)});
+}
+
+/* One film can sit under several ids -- a printed-guide entry and its
+   Movie Database match, or two guide spellings. Fold them together. */
+function buildIndex(){
+  const g=new Map();
+  for(const id in S.titles){
+    const rec=S.titles[id], t=clean(rec[0]), y=rec[1], kind=rec[2]||'';
+    if(!t) continue;
+    const na=noArt(norm(t)), key=na+'|'+y;
+    let e=g.get(key);
+    if(!e){ e={title:t,year:y,kind:kind,ids:[],n:norm(t),na:na,plays:0}; g.set(key,e); }
+    e.ids.push(id);
+    if(t.length>e.title.length) e.title=t;
+    if(!e.kind && kind) e.kind=kind;
+  }
+  for(const e of g.values())
+    e.plays=e.ids.reduce((sum,id)=>
+      sum+S.years.reduce((a,y)=>a+((S.plays[y]||{})[id]||0),0),0);
+  IDX=[...g.values()];
+}
+
+function lev(a,b,max){
+  const m=a.length,n=b.length;
+  if(Math.abs(m-n)>max) return max+1;
+  let prev=new Array(n+1),cur=new Array(n+1);
+  for(let j=0;j<=n;j++) prev[j]=j;
+  for(let i=1;i<=m;i++){
+    cur[0]=i; let best=cur[0];
+    for(let j=1;j<=n;j++){
+      cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));
+      if(cur[j]<best) best=cur[j];
+    }
+    if(best>max) return max+1;
+    const t=prev; prev=cur; cur=t;
+  }
+  return prev[n];
+}
+
+function score(e,q,qa){
+  if(e.n===q||e.na===qa) return 0;
+  if(e.na.startsWith(qa)||e.n.startsWith(q)) return 1;
+  if(e.na.includes(qa)||e.n.includes(q)) return 2;
+  const toks=qa.split(' ').filter(Boolean);
+  if(toks.length>1&&toks.every(t=>e.na.includes(t))) return 3;
+  const tol=Math.max(1,Math.floor(qa.length/5));
+  let d=lev(qa,e.na,tol);
+  if(d<=tol) return 4+d/(tol+1);
+  if(e.na.length>qa.length+2){
+    d=lev(qa,e.na.slice(0,qa.length),tol);
+    if(d<=tol) return 5+d/(tol+1);
+  }
+  return Infinity;
+}
+
+const kindOf=e=>(e.kind&&e.kind!=='feature')?e.kind:'';
+
+function search(){
+  const raw=$('#q').value.trim(), yr=$('#qy').value;
+  $('#found').innerHTML='';
+  if(raw.length<2){ $('#hits').innerHTML=''; return; }
+  if(!IDX) buildIndex();
+  const q=norm(raw), qa=noArt(q);
+  if(!qa){ $('#hits').innerHTML=''; return; }
+  const hits=[];
+  for(const e of IDX){
+    if(yr&&String(e.year)!==yr) continue;
+    const sc=score(e,q,qa);
+    if(sc<Infinity) hits.push([sc,e]);
+  }
+  hits.sort((a,b)=>a[0]-b[0]||b[1].plays-a[1].plays||a[1].title.localeCompare(b[1].title));
+  const top=hits.slice(0,12);
+  if(!top.length){
+    $('#hits').innerHTML='<p class="sub">Nothing matching &ldquo;'+esc(raw)+'&rdquo;'+
+      (yr?' released in '+esc(yr):'')+' is in the archive.</p>';
+    return;
+  }
+  if(top.length===1||top[0][0]===0){ $('#hits').innerHTML=''; showFilm(top[0][1]); return; }
+  $('#hits').innerHTML='<ul class="hits">'+top.map((h,i)=>{
+    const e=h[1], k=kindOf(e);
+    return '<li><button class="hit" data-i="'+i+'">'+esc(e.title)+
+      ' <span class="sub">('+e.year+(k?', '+esc(k):'')+') \u2014 '+
+      fmt(e.plays)+' airing'+(e.plays===1?'':'s')+'</span></button></li>';
+  }).join('')+'</ul>';
+  $('#hits').querySelectorAll('.hit').forEach(b=>b.onclick=()=>{
+    $('#hits').innerHTML=''; showFilm(top[+b.dataset.i][1]); });
+}
+
+const WD=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const MO=['January','February','March','April','May','June','July','August',
+          'September','October','November','December'];
+function prettyDate(iso){
+  const a=iso.split('-').map(Number);
+  return WD[new Date(a[0],a[1]-1,a[2]).getDay()]+', '+a[2]+' '+MO[a[1]-1]+' '+a[0];
+}
+
+async function showFilm(e){
+  const host=$('#found'), k=kindOf(e);
+  const head='<h3>'+esc(e.title)+' <span class="sub">('+e.year+
+             (k?', '+esc(k):'')+')</span></h3>';
+  host.innerHTML='<div class="found">'+head+'<p class="sub">Looking up dates&hellip;</p></div>';
+  const need=S.years.filter(y=>!AIR[y]&&e.ids.some(id=>(S.plays[y]||{})[id]));
+  try{
+    await Promise.all(need.map(y=>fetch(DATA+'airings-'+y+'.json')
+      .then(r=>r.json()).then(o=>{AIR[y]=o})));
+  }catch(err){
+    host.innerHTML='<div class="found">'+head+
+      '<p class="sub">Could not load the airing dates &mdash; try again in a moment.</p></div>';
+    return;
+  }
+  const ids=new Set(e.ids), dates=[];
+  S.years.forEach(y=>(AIR[y]||[]).forEach(r=>{ if(ids.has(r[1])) dates.push(r[0]); }));
+  dates.sort(); dates.reverse();
+  /* The archive runs past today: TCM publishes next month's guide early,
+     so the most recent dates here may still be upcoming. Those count too. */
+  const n=dates.length;
+  host.innerHTML='<div class="found">'+head+
+    '<div class="bignum">'+fmt(n)+'</div>'+
+    '<p class="sub" style="margin:.15rem 0 0">airing'+(n===1?'':'s')+
+      ' since February 2021</p>'+
+    (n?'<ol class="dates">'+dates.map(d=>'<li>'+prettyDate(d)+'</li>').join('')+'</ol>'
+      :'<p class="sub" style="margin-top:.6rem">No airings recorded.</p>')+
+    '<p class="sub" style="margin-top:1rem">Dates follow TCM&rsquo;s programming day, '+
+    'which runs 6am to 6am. Dates still in the future are from the published guide '+
+    'and have not aired yet. Before November 2026 every date comes from that printed '+
+    'guide &mdash; what TCM scheduled, which it sometimes revised afterwards.</p></div>';
+}
+
+let _st;
+$('#q').oninput=()=>{clearTimeout(_st); _st=setTimeout(search,160)};
+$('#qy').onchange=search;
+$('#q').onkeydown=ev=>{
+  if(ev.key==='Enter'){ ev.preventDefault(); clearTimeout(_st); search(); }
+  if(ev.key==='Escape'){ $('#q').value=''; $('#hits').innerHTML=''; $('#found').innerHTML=''; }
+};
+
+/* Contents list, derived from the sections themselves so it cannot drift. */
+function buildToc(){
+  const host=$('#toc'); if(!host) return;
+  const items=[...document.querySelectorAll('#main > section')].map(sec=>{
+    const h=sec.querySelector('h2'); if(!h) return '';
+    if(!sec.id) sec.id='s-'+h.textContent.toLowerCase()
+      .replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+    return '<li><a href="#'+sec.id+'">'+esc(h.textContent)+'</a></li>';
+  }).filter(Boolean).join('');
+  host.innerHTML=items?'<ol>'+items+'</ol>':'';
+}
+
 function syncNavHeight(){
   const h=document.querySelector('body > header');
   if(h) document.documentElement.style.setProperty('--nav-h', h.offsetHeight+'px');
+  const c=document.getElementById('controls');
+  if(c) document.documentElement.style.setProperty('--ctl-h', c.offsetHeight+'px');
 }
 syncNavHeight();
 addEventListener('resize',syncNavHeight);
 addEventListener('resize',()=>{clearTimeout(window._rz);window._rz=setTimeout(render,180)});
 boot();
+/* web fonts change text metrics -- redraw once they have settled */
+if(document.fonts&&document.fonts.ready)
+  document.fonts.ready.then(()=>{ if(!$('#main').hidden) render(); });
 </script>
 </body>
 </html>
