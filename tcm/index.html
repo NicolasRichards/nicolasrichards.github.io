@@ -37,6 +37,10 @@
     padding:.5rem .9rem; font-family:'Lora',Georgia,serif; font-size:.85rem}
   .seg button[aria-pressed="true"]{background:var(--accent); color:#131110}
   .muted{color:var(--text-muted); font-size:.85rem}
+  .chk{display:inline-flex; align-items:center; gap:.45rem; cursor:pointer;
+    color:var(--text-muted); font-size:.85rem; font-family:'Lora',Georgia,serif}
+  .chk input{accent-color:var(--accent); width:1rem; height:1rem; cursor:pointer}
+  .chk:hover{color:var(--accent-hov)}
 
   .chart{width:100%; display:block; overflow:visible}
   .bar{fill:var(--accent)}
@@ -191,23 +195,59 @@
       </section>
 
       <section>
+        <h2>Most-aired genres</h2>
+        <p class="note" id="noteGenre"></p>
+        <div class="ctl-row" style="margin-bottom:1.1rem">
+          <div class="seg" id="measureGenre">
+            <button data-m="airings" aria-pressed="true">Airings</button>
+            <button data-m="films" aria-pressed="false">Distinct films</button>
+          </div>
+        </div>
+        <svg class="chart" id="cGenre"></svg>
+        <details><summary>Show as table</summary><div id="tGenre"></div></details>
+      </section>
+
+      <section>
         <h2>Most-aired directors</h2>
-        <p class="note">Counted once per airing of each film they directed.</p>
+        <p class="note" id="noteDirector"></p>
+        <div class="ctl-row" style="margin-bottom:1.1rem">
+          <div class="seg pm" data-role="director">
+            <button data-m="airings" aria-pressed="true">Airings</button>
+            <button data-m="films" aria-pressed="false">Distinct films</button>
+          </div>
+          <label class="chk"><input type="checkbox" data-anim="director">
+            Show animation credits</label>
+        </div>
         <svg class="chart" id="cDirector"></svg>
         <details><summary>Show as table</summary><div id="tDirector"></div></details>
       </section>
 
       <section>
         <h2>Most-aired actors</h2>
-        <p class="note" id="actorNote"></p>
+        <p class="note" id="noteCast"></p>
+        <div class="ctl-row" style="margin-bottom:1.1rem">
+          <div class="seg pm" data-role="cast">
+            <button data-m="airings" aria-pressed="true">Airings</button>
+            <button data-m="films" aria-pressed="false">Distinct films</button>
+          </div>
+          <label class="chk"><input type="checkbox" data-anim="cast">
+            Show animation credits</label>
+        </div>
         <svg class="chart" id="cCast"></svg>
         <details><summary>Show as table</summary><div id="tCast"></div></details>
       </section>
 
       <section>
         <h2>Most-aired writers</h2>
-        <p class="note">Writing credits come from The Movie Database rather than TCM,
-        so coverage here is thinner than for cast and directors.</p>
+        <p class="note" id="noteWriter"></p>
+        <div class="ctl-row" style="margin-bottom:1.1rem">
+          <div class="seg pm" data-role="writer">
+            <button data-m="airings" aria-pressed="true">Airings</button>
+            <button data-m="films" aria-pressed="false">Distinct films</button>
+          </div>
+          <label class="chk"><input type="checkbox" data-anim="writer">
+            Show animation credits</label>
+        </div>
         <svg class="chart" id="cWriter"></svg>
         <details><summary>Show as table</summary><div id="tWriter"></div></details>
       </section>
@@ -245,7 +285,11 @@
 
 <script>
 const DATA='data/';
-const S={meta:null,titles:{},plays:{},people:{},years:[],sel:new Set(),measure:'airings'};
+const S={meta:null,titles:{},plays:{},people:{},credits:{},years:[],sel:new Set(),
+         measure:'airings',
+         pmeasure:{director:'airings',cast:'airings',writer:'airings'},
+         anim:{director:false,cast:false,writer:false},
+         peopleNA:{}, gmeasure:'airings'};
 const $=s=>document.querySelector(s);
 const fmt=n=>n.toLocaleString();
 const clean=s=>String(s==null?'':s).replace(/[\u0000-\u001f\u007f]/g,'').trim();
@@ -260,8 +304,12 @@ async function boot(){
       .then(o=>Object.assign(S.titles,o))));
     S.years.forEach(y=>jobs.push(fetch(`${DATA}plays-${y}.json`).then(r=>r.json())
       .then(o=>S.plays[y]=o)));
-    ['director','cast','writer'].forEach(k=>jobs.push(
-      fetch(`${DATA}people-${k}.json`).then(r=>r.json()).then(o=>S.people[k]=o)));
+    ['director','cast','writer'].forEach(k=>{
+      jobs.push(fetch(`${DATA}people-${k}.json`).then(r=>r.json())
+        .then(o=>S.people[k]=o));
+      jobs.push(fetch(`${DATA}people-${k}-noanim.json`).then(r=>r.json())
+        .then(o=>S.peopleNA[k]=o));
+    });
     await Promise.all(jobs);
   }catch(e){ $('#app').textContent='Could not load the archive data.'; return; }
   S.years.forEach(y=>S.sel.add(y));
@@ -269,8 +317,6 @@ async function boot(){
   buildYearPicker();
   $('#headline').textContent=`${fmt(S.meta.airings)} airings of ${fmt(S.meta.titles)} different films.`;
   $('#built').textContent='Updated '+S.meta.built.replace('T',' ');
-  $('#actorNote').textContent=`Counted once per airing, limited to the top `+
-    `${S.meta.cast_billing_depth} billed roles so character actors don't crowd out leads.`;
   S.meta.caveats.forEach(c=>{const li=document.createElement('li');li.textContent=c;$('#caveats').append(li)});
   $('#app').hidden=true; $('#main').hidden=false;
   buildToc();
@@ -326,11 +372,69 @@ function topFilms(n=20){
     .slice(0,n).map(([id,v])=>({label:S.titles[id][0], sub:'('+S.titles[id][1]+')', value:v}));
 }
 function topPeople(role,n=20){
-  const t={};
-  selYears().forEach(y=>(S.people[role][y]||[]).forEach(([p,c])=>t[p]=(t[p]||0)+c));
+  const t={}, src=S.anim[role]?S.people[role]:(S.peopleNA[role]||S.people[role]);
+  selYears().forEach(y=>(src[y]||[]).forEach(([p,c])=>t[p]=(t[p]||0)+c));
   return Object.entries(t).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))
     .slice(0,n).map(([p,v])=>({label:p, value:v}));
 }
+
+/* Distinct films cannot be summed from the per-year counts -- a film shown
+   in 2021 and again in 2024 is one film -- so count each person's credited
+   films that aired in at least one selected year. */
+function topPeopleFilms(role,n=20){
+  const cr=S.credits[role]; if(!cr) return null;
+  const live=new Set();
+  selYears().forEach(y=>{const p=S.plays[y]||{}; for(const id in p) live.add(id);});
+  const skipAnim=!S.anim[role];
+  const out=[];
+  for(const person in cr.people){
+    let c=0;
+    for(const i of cr.people[person]){
+      const id=cr.ids[i];
+      if(!live.has(id)) continue;
+      if(skipAnim && (S.titles[id]||[])[2]==='cartoon') continue;
+      c++;
+    }
+    if(c) out.push([person,c]);
+  }
+  return out.sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))
+    .slice(0,n).map(([p,v])=>({label:p, value:v}));
+}
+
+/* A film carries several genres and counts in each, so these columns do
+   not sum to the archive total. Distinct films is counted over the title
+   set, never by adding per-year figures. */
+function genreRows(n=14){
+  const totals=filmTotals(), air={}, films={};
+  let withGenre=0, all=0;
+  for(const id in totals){
+    const rec=S.titles[id]; if(!rec) continue;
+    all++;
+    if(!rec[3]) continue;
+    withGenre++;
+    for(const g of rec[3].split(',')){
+      if(!g) continue;
+      air[g]=(air[g]||0)+totals[id];
+      (films[g]=films[g]||new Set()).add(id);
+    }
+  }
+  const src=(S.gmeasure==='films')
+    ? Object.fromEntries(Object.entries(films).map(([g,set])=>[g,set.size]))
+    : air;
+  const rows=Object.entries(src).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))
+    .slice(0,n).map(([g,v])=>({label:g, value:v}));
+  rows.coverage=[withGenre,all];
+  return rows;
+}
+
+const PNOTE={
+  director:{airings:()=>'Counted once per airing of each film they directed.',
+            films:()=>'Distinct films they directed that aired at least once in the selected years. A film replayed twenty times counts once.'},
+  cast:{airings:()=>`Counted once per airing, limited to the top ${S.meta.cast_billing_depth} billed roles so character actors don't crowd out leads.`,
+        films:()=>`Distinct films they appeared in that aired in the selected years, limited to the top ${S.meta.cast_billing_depth} billed roles.`},
+  writer:{airings:()=>'Counted once per airing of each film they wrote, so these are showings rather than credits \u2014 a writer with 200 films to their name can sit far higher here. Writing credits come from The Movie Database rather than TCM, so coverage is thinner than for cast and directors.',
+          films:()=>'Distinct films they are credited on that aired in the selected years \u2014 closer to a filmography than the airings view. Writing credits come from The Movie Database rather than TCM, so coverage is thinner than for cast and directors.'}
+};
 
 const tip=$('#tip');
 function showTip(e,html){ tip.innerHTML=html; tip.style.opacity=1;
@@ -447,12 +551,26 @@ function render(){
   barsVertical($('#cDecade'),dr,S.measure==='airings'?'airings':'distinct films');
   table($('#tDecade'),dr,['Decade',S.measure==='airings'?'Airings':'Films']);
   const f=topFilms(); barsHorizontal($('#cFilms'),f,'airings'); table($('#tFilms'),f,['Film','Airings']);
+  const gr=genreRows(), gUnit=(S.gmeasure==='films')?'films':'airings';
+  $('#noteGenre').textContent =
+    (S.gmeasure==='airings'
+      ? 'Counted once per airing. A film carries several genres and counts in each, so these do not add up to the archive total. '
+      : 'Distinct films in each genre, counted once however often they aired. A film counts in each of its genres. ')
+    + `Genres come from The Movie Database, which identified ${fmt(gr.coverage[0])} of the ${fmt(gr.coverage[1])} films in view.`;
+  barsHorizontal($('#cGenre'),gr,gUnit);
+  table($('#tGenre'),gr,['Genre',(S.gmeasure==='films')?'Films':'Airings']);
   [['director','Director'],['cast','Cast'],['writer','Writer']].forEach(([k,L])=>{
-    const rows=topPeople(k), svg=$('#c'+L);
+    const mode=S.pmeasure[k], svg=$('#c'+L);
+    $('#note'+L).textContent=PNOTE[k][mode]();
+    const rows=(mode==='films')?topPeopleFilms(k):topPeople(k);
+    if(rows===null){ svg.setAttribute('height',54);
+      svg.innerHTML=`<text class="axis" x="0" y="28">Loading credits\u2026</text>`;
+      $('#t'+L).innerHTML=''; return; }
+    const unit=(mode==='films')?'films':'airings';
     if(!rows.length){ svg.setAttribute('height',54);
       svg.innerHTML=`<text class="axis" x="0" y="28">No credits yet for the selected years.</text>`; }
-    else barsHorizontal(svg,rows,'airings');
-    table($('#t'+L),rows,[L,'Airings']);
+    else barsHorizontal(svg,rows,unit);
+    table($('#t'+L),rows,[L,(mode==='films')?'Films':'Airings']);
   });
   $('#dlNote').textContent=`${S.sel.size} year${S.sel.size>1?'s':''} selected`;
 }
@@ -484,6 +602,40 @@ $('#dlDetail').onclick=async e=>{
   }catch(err){ alert('Could not build that file.'); }
   btn.textContent=was; btn.disabled=false;
 };
+document.querySelectorAll('.chk input[data-anim]').forEach(box=>{
+  box.onchange=()=>{ S.anim[box.dataset.anim]=box.checked; render(); };
+});
+
+document.querySelectorAll('.seg.pm').forEach(seg=>{
+  seg.onclick=async e=>{
+    const b=e.target.closest('button'); if(!b) return;
+    const role=seg.dataset.role, mode=b.dataset.m;
+    if(S.pmeasure[role]===mode) return;
+    S.pmeasure[role]=mode;
+    seg.querySelectorAll('button').forEach(x=>
+      x.setAttribute('aria-pressed', x===b?'true':'false'));
+    render();
+    if(mode==='films' && !S.credits[role]){
+      try{
+        S.credits[role]=await (await fetch(`${DATA}credits-${role}.json`)).json();
+      }catch(err){
+        S.pmeasure[role]='airings';
+        seg.querySelectorAll('button').forEach(x=>
+          x.setAttribute('aria-pressed', x.dataset.m==='airings'?'true':'false'));
+      }
+      render();
+    }
+  };
+});
+
+$('#measureGenre').onclick=e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  S.gmeasure=b.dataset.m;
+  $('#measureGenre').querySelectorAll('button').forEach(x=>
+    x.setAttribute('aria-pressed', x===b?'true':'false'));
+  render();
+};
+
 $('#measure').onclick=e=>{
   const b=e.target.closest('button'); if(!b) return;
   S.measure=b.dataset.m;
