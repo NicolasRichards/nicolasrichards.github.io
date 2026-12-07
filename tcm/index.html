@@ -554,8 +554,13 @@ function render(){
   const gr=genreRows(), gUnit=(S.gmeasure==='films')?'films':'airings';
   $('#noteGenre').textContent =
     (S.gmeasure==='airings'
-      ? 'Counted once per airing. A film carries several genres and counts in each, so these do not add up to the archive total. '
-      : 'Distinct films in each genre, counted once however often they aired. A film counts in each of its genres. ')
+      ? 'Counted once per airing. A film counts in each of its genres, many '
+      + 'films having more than one genre (which is why you cannot add the '
+      + 'counts to get a total number of airings). '
+      : 'Distinct films in each genre, counted once however often they aired. '
+      + 'A film counts in each of its genres, many films having more than '
+      + 'one genre (which is why you cannot add the counts to get a total '
+      + 'number of films). ')
     + `Genres come from The Movie Database, which identified ${fmt(gr.coverage[0])} of the ${fmt(gr.coverage[1])} films in view.`;
   barsHorizontal($('#cGenre'),gr,gUnit);
   table($('#tGenre'),gr,['Genre',(S.gmeasure==='films')?'Films':'Airings']);
