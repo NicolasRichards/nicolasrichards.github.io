@@ -263,6 +263,20 @@
       </section>
 
       <section>
+        <h2>Before 2021</h2>
+        <p class="note" id="legacyNote"></p>
+        <p class="note" id="legacyWarn" style="color:var(--text)"></p>
+        <svg class="chart" id="cLegacy"></svg>
+        <details><summary>Show as table</summary><div id="tLegacy"></div></details>
+        <h3 id="legacyTopHead" style="font-family:'Playfair Display',Georgia,serif;
+            color:var(--heading); font-size:1.1rem; margin:2rem 0 .3rem"></h3>
+        <p class="note" id="legacyTopNote"></p>
+        <svg class="chart" id="cLegacyFilms"></svg>
+        <details><summary>Show as table</summary><div id="tLegacyFilms"></div></details>
+        <p class="note" id="legacyCredit" style="margin-top:1.4rem"></p>
+      </section>
+
+      <section>
         <h2>How this was built</h2>
         <p class="note">TCM publishes a monthly <em>Now Playing</em> guide listing every film
         it intends to air. Those guides, going back to 2021, are the backbone of this archive.
@@ -289,7 +303,7 @@ const S={meta:null,titles:{},plays:{},people:{},credits:{},years:[],sel:new Set(
          measure:'airings',
          pmeasure:{director:'airings',cast:'airings',writer:'airings'},
          anim:{director:false,cast:false,writer:false},
-         peopleNA:{}, gmeasure:'airings'};
+         peopleNA:{}, gmeasure:'airings', legacy:null, legacyDates:null};
 const $=s=>document.querySelector(s);
 const fmt=n=>n.toLocaleString();
 const clean=s=>String(s==null?'':s).replace(/[\u0000-\u001f\u007f]/g,'').trim();
@@ -319,7 +333,9 @@ async function boot(){
   $('#built').textContent='Updated '+S.meta.built.replace('T',' ');
   S.meta.caveats.forEach(c=>{const li=document.createElement('li');li.textContent=c;$('#caveats').append(li)});
   $('#app').hidden=true; $('#main').hidden=false;
-  buildToc();
+  fetch(DATA+'legacy-meta.json').then(r=>r.ok?r.json():null)
+    .then(o=>{S.legacy=o; renderLegacy(); buildToc();})
+    .catch(()=>{ buildToc(); });
   render();
 }
 
@@ -748,6 +764,7 @@ function search(){
     $('#hits').innerHTML=''; showFilm(top[+b.dataset.i][1]); });
 }
 
+const LEGACY_SLOT='<div id="foundLegacy"></div>';
 const WD=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 const MO=['January','February','March','April','May','June','July','August',
           'September','October','November','December'];
@@ -782,10 +799,28 @@ async function showFilm(e){
       ' since February 2021</p>'+
     (n?'<ol class="dates">'+dates.map(d=>'<li>'+prettyDate(d)+'</li>').join('')+'</ol>'
       :'<p class="sub" style="margin-top:.6rem">No airings recorded.</p>')+
+    LEGACY_SLOT +
     '<p class="sub" style="margin-top:1rem">Dates follow TCM&rsquo;s programming day, '+
     'which runs 6am to 6am. Dates still in the future are from the published guide '+
     'and have not aired yet. Before November 2026 every date comes from that printed '+
     'guide &mdash; what TCM scheduled, which it sometimes revised afterwards.</p></div>';
+
+  /* The pre-2021 sample, kept visibly separate: a second heading, its own
+     count, and the coverage stated beside it. Never added to the figure
+     above, and fetched after the answer is already on screen. */
+  const slot=$('#foundLegacy');
+  if(!slot || !S.legacy) return;
+  const LD=await legacyDates();
+  const ds=LD[noArt(norm(e.title))+'|'+e.year];
+  if(!ds || !ds.length) return;
+  const L=S.legacy;
+  slot.innerHTML=
+    '<p style="margin:1.3rem 0 .2rem"><strong>'+fmt(ds.length)+
+      '</strong> more in the 1994&ndash;2020 sample</p>'+
+    '<p class="sub" style="margin:0">recorded on '+fmt(L.days_recorded)+
+      ' of the '+fmt(L.days_possible)+' days in that period, so this is a '+
+      'floor rather than a total, and is not part of the count above</p>'+
+    '<ol class="dates">'+ds.map(x=>'<li>'+prettyDate(x)+'</li>').join('')+'</ol>';
 }
 
 let _st;
@@ -808,6 +843,68 @@ function buildToc(){
   host.innerHTML=items?'<ol>'+items+'</ol>':'';
 }
 
+/* The pre-2021 sample. A different source, a different method and a very
+   different completeness, so it lives apart from the archive proper and
+   its numbers are never added to those above. Every figure here is shown
+   against the days behind it, because a count drawn from a seventh of the
+   calendar means nothing on its own. */
+function renderLegacy(){
+  const L=S.legacy;
+  const sec=$('#legacyNote') && $('#legacyNote').closest('section');
+  if(!L){ if(sec) sec.remove(); return; }
+  const pct=(L.days_recorded/L.days_possible*100).toFixed(1);
+  $('#legacyNote').textContent =
+    `TCM began broadcasting on 14 April 1994, but this archive only starts in `+
+    `February 2021, because that is as far back as TCM's own published `+
+    `schedules go. What follows is a different and much thinner record: `+
+    `${fmt(L.airings)} showings on ${fmt(L.days_recorded)} days between `+
+    `${L.span[0].slice(0,4)} and ${L.span[1].slice(0,4)}, reconstructed by `+
+    `volunteers from newspaper television listings. Unlike the guides above, `+
+    `it reports what actually aired.`;
+  $('#legacyWarn').textContent =
+    `It covers ${fmt(L.days_recorded)} of the ${fmt(L.days_possible)} days in `+
+    `that period — ${pct}% — and not evenly: 1997 is three quarters complete `+
+    `while 2019 has three days. Counts from it are not comparable with the `+
+    `archive above and cannot be added to them. Read every figure here `+
+    `together with the days recorded for that year.`;
+
+  const years=Object.keys(L.coverage).sort();
+  const rows=years.map(y=>({label:y, axis:y.slice(2), value:L.coverage[y][0]}));
+  barsVertical($('#cLegacy'),rows,'days recorded');
+  $('#tLegacy').innerHTML='<table><thead><tr><th>Year</th>'+
+    '<th>Days recorded</th><th>Days in year</th><th>Coverage</th></tr></thead><tbody>'+
+    years.map(y=>{const [a,b]=L.coverage[y];
+      return `<tr><td>${y}</td><td>${fmt(a)}</td><td>${fmt(b)}</td>`+
+             `<td>${(a/b*100).toFixed(1)}%</td></tr>`;}).join('')+'</tbody></table>';
+
+  $('#legacyTopHead').textContent='Most-recorded films in the sample';
+  $('#legacyTopNote').textContent =
+    `How often each film turns up across those ${fmt(L.days_recorded)} days. `+
+    `A film that happened to air on a well-documented week will stand above `+
+    `one that did not, so this ranks the record, not the programming.`;
+  const top=(L.top||[]).slice(0,20).map(([t,y,n])=>
+    ({label:t, sub:'('+y+')', value:n}));
+  if(top.length){
+    barsHorizontal($('#cLegacyFilms'),top,'showings recorded');
+    table($('#tLegacyFilms'),top,['Film','Showings recorded']);
+  }
+  $('#legacyCredit').innerHTML =
+    'Source: <a href="'+esc(L.source)+'" rel="noopener">'+esc(L.source_name)+
+    '</a>, used under '+esc(L.licence)+'. Compiled there from newspaper '+
+    'listings by its contributors, who deserve the credit for it; any error '+
+    'in how it is presented here is mine.';
+}
+
+/* Loaded only when something needs it: 400KB that most visitors never
+   touch, and never on the path of the main answer. */
+async function legacyDates(){
+  if(S.legacyDates) return S.legacyDates;
+  try{
+    S.legacyDates=await (await fetch(DATA+'legacy-dates.json')).json();
+  }catch(e){ S.legacyDates={}; }
+  return S.legacyDates;
+}
+
 function syncNavHeight(){
   const h=document.querySelector('body > header');
   if(h) document.documentElement.style.setProperty('--nav-h', h.offsetHeight+'px');
@@ -816,7 +913,8 @@ function syncNavHeight(){
 }
 syncNavHeight();
 addEventListener('resize',syncNavHeight);
-addEventListener('resize',()=>{clearTimeout(window._rz);window._rz=setTimeout(render,180)});
+addEventListener('resize',()=>{clearTimeout(window._rz);
+  window._rz=setTimeout(()=>{render(); if(S.legacy) renderLegacy();},180)});
 boot();
 /* web fonts change text metrics -- redraw once they have settled */
 if(document.fonts&&document.fonts.ready)
