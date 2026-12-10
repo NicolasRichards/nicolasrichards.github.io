@@ -938,7 +938,8 @@ function renderLegacy(){
     'Source: <a href="'+esc(L.source)+'" rel="noopener">'+esc(L.source_name)+
     '</a>, used under '+esc(L.licence)+'. Compiled there from newspaper '+
     'listings by its contributors, who deserve the credit for it; any error '+
-    'in how it is presented here is mine.';
+    'in how it is presented here is mine.'+
+    (L.extra_credit ? ' '+esc(L.extra_credit) : '');
 }
 
 /* Loaded only when something needs it: 400KB that most visitors never
