@@ -41,6 +41,7 @@
     color:var(--text-muted); font-size:.85rem; font-family:'Lora',Georgia,serif}
   .chk input{accent-color:var(--accent); width:1rem; height:1rem; cursor:pointer}
   .chk:hover{color:var(--accent-hov)}
+  .cats{margin-top:.55rem; gap:1.1rem}
 
   .chart{width:100%; display:block; overflow:visible}
   .bar{fill:var(--accent)}
@@ -151,6 +152,12 @@
         <div class="years" id="years"></div>
         <span class="muted" id="selSummary"></span>
       </div>
+      <div class="ctl-row cats" id="cats">
+        <span class="muted">Include:</span>
+        <label class="chk"><input type="checkbox" data-cat="short" checked> Shorts</label>
+        <label class="chk"><input type="checkbox" data-cat="cartoon" checked> Cartoons</label>
+        <label class="chk"><input type="checkbox" data-cat="documentary" checked> Documentaries</label>
+      </div>
     </div>
   </div>
 
@@ -215,8 +222,6 @@
             <button data-m="airings" aria-pressed="true">Airings</button>
             <button data-m="films" aria-pressed="false">Distinct films</button>
           </div>
-          <label class="chk"><input type="checkbox" data-anim="director">
-            Show animation credits</label>
         </div>
         <svg class="chart" id="cDirector"></svg>
         <details><summary>Show as table</summary><div id="tDirector"></div></details>
@@ -230,8 +235,6 @@
             <button data-m="airings" aria-pressed="true">Airings</button>
             <button data-m="films" aria-pressed="false">Distinct films</button>
           </div>
-          <label class="chk"><input type="checkbox" data-anim="cast">
-            Show animation credits</label>
         </div>
         <svg class="chart" id="cCast"></svg>
         <details><summary>Show as table</summary><div id="tCast"></div></details>
@@ -245,8 +248,6 @@
             <button data-m="airings" aria-pressed="true">Airings</button>
             <button data-m="films" aria-pressed="false">Distinct films</button>
           </div>
-          <label class="chk"><input type="checkbox" data-anim="writer">
-            Show animation credits</label>
         </div>
         <svg class="chart" id="cWriter"></svg>
         <details><summary>Show as table</summary><div id="tWriter"></div></details>
@@ -302,8 +303,8 @@ const DATA='data/';
 const S={meta:null,titles:{},plays:{},people:{},credits:{},years:[],sel:new Set(),
          measure:'airings',
          pmeasure:{director:'airings',cast:'airings',writer:'airings'},
-         anim:{director:false,cast:false,writer:false},
-         peopleNA:{}, gmeasure:'airings', legacy:null, legacyDates:null};
+         cats:{short:true,cartoon:true,documentary:true},
+         gmeasure:'airings', legacy:null, legacyDates:null};
 const $=s=>document.querySelector(s);
 const fmt=n=>n.toLocaleString();
 const clean=s=>String(s==null?'':s).replace(/[\u0000-\u001f\u007f]/g,'').trim();
@@ -321,15 +322,12 @@ async function boot(){
     ['director','cast','writer'].forEach(k=>{
       jobs.push(fetch(`${DATA}people-${k}.json`).then(r=>r.json())
         .then(o=>S.people[k]=o));
-      jobs.push(fetch(`${DATA}people-${k}-noanim.json`).then(r=>r.json())
-        .then(o=>S.peopleNA[k]=o));
     });
     await Promise.all(jobs);
   }catch(e){ $('#app').textContent='Could not load the archive data.'; return; }
   S.years.forEach(y=>S.sel.add(y));
   buildYears();
   buildYearPicker();
-  $('#headline').textContent=`${fmt(S.meta.airings)} airings of ${fmt(S.meta.titles)} different films.`;
   $('#built').textContent='Updated '+S.meta.built.replace('T',' ');
   S.meta.caveats.forEach(c=>{const li=document.createElement('li');li.textContent=c;$('#caveats').append(li)});
   $('#app').hidden=true; $('#main').hidden=false;
@@ -364,10 +362,35 @@ function syncYears(){
 }
 
 const selYears=()=>S.years.filter(y=>S.sel.has(y));
-function filmTotals(){
+
+/* The Include boxes. A title is dropped only when its category is one of
+   the three boxes and that box is unchecked. Features, and titles with no
+   category yet (no Movie Database match), are always counted. */
+const allCats=()=>S.cats.short&&S.cats.cartoon&&S.cats.documentary;
+function keep(id){
+  const c=(S.titles[id]||[])[2]||'';
+  return !(c in S.cats) || S.cats[c];
+}
+function filmTotals(years=selYears()){
   const t={};
-  selYears().forEach(y=>{const p=S.plays[y]||{}; for(const id in p) t[id]=(t[id]||0)+p[id];});
+  years.forEach(y=>{const p=S.plays[y]||{};
+    for(const id in p) if(keep(id)) t[id]=(t[id]||0)+p[id];});
   return t;
+}
+/* Headline: the whole archive, all years, under the Include boxes. */
+function syncHeadline(){
+  /* Start from the archive totals and take away what the boxes leave out,
+     so with every box checked this is exactly the published count. */
+  let a=S.meta.airings, n=S.meta.titles;
+  S.years.forEach(y=>{const p=S.plays[y]||{};
+    for(const id in p) if(S.titles[id] && !keep(id)) a-=p[id];});
+  const gone=new Set();
+  S.years.forEach(y=>{for(const id in (S.plays[y]||{})) if(S.titles[id] && !keep(id)) gone.add(id);});
+  n-=gone.size;
+  const left=['short','cartoon','documentary'].filter(c=>!S.cats[c])
+    .map(c=>({short:'shorts',cartoon:'cartoons',documentary:'documentaries'})[c]);
+  $('#headline').textContent=`${fmt(a)} airings of ${fmt(n)} different films`+
+    (left.length?` (leaving out ${left.join(' and ').replace(/ and (?=.* and )/,', ')})`:'')+'.';
 }
 function decadeRows(){
   const totals=filmTotals(), byDec={};
@@ -388,10 +411,29 @@ function topFilms(n=20){
     .slice(0,n).map(([id,v])=>({label:S.titles[id][0], sub:'('+S.titles[id][1]+')', value:v}));
 }
 function topPeople(role,n=20){
-  const t={}, src=S.anim[role]?S.people[role]:(S.peopleNA[role]||S.people[role]);
-  selYears().forEach(y=>(src[y]||[]).forEach(([p,c])=>t[p]=(t[p]||0)+c));
+  const t={};
+  if(allCats()){
+    const src=S.people[role];
+    selYears().forEach(y=>(src[y]||[]).forEach(([p,c])=>t[p]=(t[p]||0)+c));
+  }else{
+    /* With a box unchecked the per-year totals can't be used, so count
+       from each person's credited films: airings of every film that
+       passes the boxes, in the selected years. */
+    const cr=S.credits[role]; if(!cr) return null;
+    const tot=filmTotals();
+    for(const person in cr.people){
+      let c=0;
+      for(const i of cr.people[person]) c+=tot[cr.ids[i]]||0;
+      if(c) t[person]=c;
+    }
+  }
   return Object.entries(t).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))
     .slice(0,n).map(([p,v])=>({label:p, value:v}));
+}
+async function needCredits(role){
+  if(S.credits[role]) return true;
+  try{ S.credits[role]=await (await fetch(`${DATA}credits-${role}.json`)).json(); return true; }
+  catch(err){ return false; }
 }
 
 /* Distinct films cannot be summed from the per-year counts -- a film shown
@@ -399,16 +441,13 @@ function topPeople(role,n=20){
    films that aired in at least one selected year. */
 function topPeopleFilms(role,n=20){
   const cr=S.credits[role]; if(!cr) return null;
-  const live=new Set();
-  selYears().forEach(y=>{const p=S.plays[y]||{}; for(const id in p) live.add(id);});
-  const skipAnim=!S.anim[role];
+  const live=new Set(Object.keys(filmTotals()));
   const out=[];
   for(const person in cr.people){
     let c=0;
     for(const i of cr.people[person]){
       const id=cr.ids[i];
       if(!live.has(id)) continue;
-      if(skipAnim && (S.titles[id]||[])[2]==='cartoon') continue;
       c++;
     }
     if(c) out.push([person,c]);
@@ -560,6 +599,7 @@ function table(host,rows,cols){
 
 function render(){
   syncYears();
+  syncHeadline();
   const dr=decadeRows();
   $('#decadeNote').textContent = S.measure==='airings'
     ? 'Counting airings — how much screen time TCM gave each decade. A decade can loom large because a handful of favourites are replayed constantly.'
@@ -618,13 +658,20 @@ $('#dlDetail').onclick=async e=>{
     const parts=await Promise.all(selYears().map(y=>
       fetch(`${DATA}airings-${y}.json`).then(r=>r.json())));
     const rows=[['date','title','release_year','category']];
-    parts.flat().forEach(([d,id])=>{const t=S.titles[id]; if(t) rows.push([d,t[0],t[1],t[2]]);});
+    parts.flat().forEach(([d,id])=>{const t=S.titles[id]; if(t && keep(id)) rows.push([d,t[0],t[1],t[2]]);});
     download(`tcm-airings-${tag()}.csv`, rows.map(r=>r.map(q).join(',')).join('\n'));
   }catch(err){ alert('Could not build that file.'); }
   btn.textContent=was; btn.disabled=false;
 };
-document.querySelectorAll('.chk input[data-anim]').forEach(box=>{
-  box.onchange=()=>{ S.anim[box.dataset.anim]=box.checked; render(); };
+document.querySelectorAll('#cats input[data-cat]').forEach(box=>{
+  box.onchange=async ()=>{
+    S.cats[box.dataset.cat]=box.checked;
+    render();
+    if(!allCats()){
+      const need=['director','cast','writer'].filter(r=>!S.credits[r]);
+      if(need.length){ await Promise.all(need.map(needCredits)); render(); }
+    }
+  };
 });
 
 document.querySelectorAll('.seg.pm').forEach(seg=>{
@@ -790,8 +837,8 @@ async function showFilm(e){
   const ids=new Set(e.ids), dates=[];
   S.years.forEach(y=>(AIR[y]||[]).forEach(r=>{ if(ids.has(r[1])) dates.push(r[0]); }));
   dates.sort(); dates.reverse();
-  /* The archive runs past today: TCM publishes next month's guide early,
-     so the most recent dates here may still be upcoming. Those count too. */
+  /* Only airings that have already happened are in the archive; TCM's
+     published schedule is left out until it airs. */
   const n=dates.length;
   host.innerHTML='<div class="found">'+head+
     '<div class="bignum">'+fmt(n)+'</div>'+
@@ -801,8 +848,7 @@ async function showFilm(e){
       :'<p class="sub" style="margin-top:.6rem">No airings recorded.</p>')+
     LEGACY_SLOT +
     '<p class="sub" style="margin-top:1rem">Dates follow TCM&rsquo;s programming day, '+
-    'which runs 6am to 6am. Dates still in the future are from the published guide '+
-    'and have not aired yet. Before November 2026 every date comes from that printed '+
+    'which runs 6am to 6am. Scheduled airings are not listed until they have aired. Before November 2026 every date comes from that printed '+
     'guide &mdash; what TCM scheduled, which it sometimes revised afterwards.</p></div>';
 
   /* The pre-2021 sample, kept visibly separate: a second heading, its own
