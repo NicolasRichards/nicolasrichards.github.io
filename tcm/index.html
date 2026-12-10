@@ -138,7 +138,7 @@
         <div>
           <p class="note" style="letter-spacing:.08em; text-transform:uppercase; font-size:.8rem; margin-bottom:.5rem">A classic film archive</p>
           <h1 style="font-family:'Playfair Display',Georgia,serif; color:var(--heading); font-size:2.4rem; line-height:1.15; margin:0 0 .6rem">What TCM Showed</h1>
-          <p style="max-width:62ch; margin-bottom:0">Every film Turner Classic Movies has aired since February 2021 &mdash;
+          <p style="max-width:62ch; margin-bottom:0">Every film Turner Classic Movies has aired since <span id="since">February 2021</span> &mdash;
           <span id="headline"></span> Built from TCM&rsquo;s own published schedules, refreshed every morning.</p>
         </div>
         <div class="toc" id="toc" role="navigation" aria-label="On this page"></div>
@@ -329,6 +329,7 @@ async function boot(){
   buildYears();
   buildYearPicker();
   $('#built').textContent='Updated '+S.meta.built.replace('T',' ');
+  $('#since').textContent=since();
   S.meta.caveats.forEach(c=>{const li=document.createElement('li');li.textContent=c;$('#caveats').append(li)});
   $('#app').hidden=true; $('#main').hidden=false;
   fetch(DATA+'legacy-meta.json').then(r=>r.ok?r.json():null)
@@ -813,6 +814,11 @@ function search(){
 
 const LEGACY_SLOT='<div id="foundLegacy"></div>';
 const WD=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+/* First month in the archive, from the data, so the wording follows it. */
+function since(){
+  const d=(S.meta&&S.meta.span&&S.meta.span[0])||'2021-02-01';
+  return MO[+d.slice(5,7)-1]+' '+d.slice(0,4);
+}
 const MO=['January','February','March','April','May','June','July','August',
           'September','October','November','December'];
 function prettyDate(iso){
@@ -843,7 +849,7 @@ async function showFilm(e){
   host.innerHTML='<div class="found">'+head+
     '<div class="bignum">'+fmt(n)+'</div>'+
     '<p class="sub" style="margin:.15rem 0 0">airing'+(n===1?'':'s')+
-      ' since February 2021</p>'+
+      ' since '+since()+'</p>'+
     (n?'<ol class="dates">'+dates.map(d=>'<li>'+prettyDate(d)+'</li>').join('')+'</ol>'
       :'<p class="sub" style="margin-top:.6rem">No airings recorded.</p>')+
     LEGACY_SLOT +
@@ -901,8 +907,8 @@ function renderLegacy(){
   const pct=(L.days_recorded/L.days_possible*100).toFixed(1);
   $('#legacyNote').textContent =
     `TCM began broadcasting on 14 April 1994, but this archive only starts in `+
-    `February 2021, because that is as far back as TCM's own published `+
-    `schedules go. What follows is a different and much thinner record: `+
+    `${since()}, because that is as far back as TCM's published `+
+    `schedules, or fans' copies of them, go. What follows is a different and much thinner record: `+
     `${fmt(L.airings)} showings on ${fmt(L.days_recorded)} days between `+
     `${L.span[0].slice(0,4)} and ${L.span[1].slice(0,4)}, reconstructed by `+
     `volunteers from newspaper television listings. Unlike the guides above, `+
