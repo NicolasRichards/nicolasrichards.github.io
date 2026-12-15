@@ -749,8 +749,32 @@ function buildIndex(){
   for(const e of g.values())
     e.plays=e.ids.reduce((sum,id)=>
       sum+S.years.reduce((a,y)=>a+((S.plays[y]||{})[id]||0),0),0);
+  /* Pre-2021 sample: each key joins its 2021+ film (same key, the wiki's
+     accent-as-space spelling, or a recorded link to the same film); a film
+     seen only before 2021 gets an entry of its own so it can be found. */
+  const LD=S.legacyDates||{}, LT=S.legacyTitles||{}, byId=new Map(), alt=new Map();
+  for(const e of g.values()){
+    e.lkeys=[]; e.lplays=0;
+    e.ids.forEach(id=>byId.set(id,e));
+    const a=noArt(asciiKey(e.title))+'|'+e.year; if(!g.has(a)) alt.set(a,e);
+  }
+  for(const k in LD){
+    const rec=LT[k];
+    let e=g.get(k)||alt.get(k)||(rec&&rec[4]&&byId.get(rec[4]));
+    if(!e){
+      const bar=k.lastIndexOf('|');
+      const t=rec?clean(rec[0]):k.slice(0,bar), y=rec?rec[1]:+k.slice(bar+1);
+      const n=norm(t), w=numw(n);
+      e={title:t,year:y,kind:(rec&&rec[2])||'',ids:[],n:n,na:noArt(n),w:w,wa:noArt(w),
+         plays:0,lkeys:[],lplays:0};
+      g.set('L|'+k,e);
+    }
+    e.lkeys.push(k); e.lplays+=LD[k].length;
+  }
   IDX=[...g.values()];
 }
+/* The wiki export's key spelling: accented letters became spaces. */
+const asciiKey=s=>clean(s).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 
 function lev(a,b,max){
   const m=a.length,n=b.length;
@@ -804,11 +828,18 @@ function score(e,q,qa,w,wa){
 
 const kindOf=e=>(e.kind&&e.kind!=='feature')?e.kind:'';
 
-function search(){
+let _legacyReady=null;
+function legacyIndexData(){
+  if(!_legacyReady) _legacyReady=Promise.all([legacyDates(),
+    fetch(DATA+'legacy-titles.json').then(r=>r.ok?r.json():{}).catch(()=>({}))
+      .then(o=>{S.legacyTitles=o;})]);
+  return _legacyReady;
+}
+async function search(){
+  if(!IDX){ await legacyIndexData(); if(!IDX) buildIndex(); }
   const raw=$('#q').value.trim(), yr=$('#qy').value;
   $('#found').innerHTML='';
   if(raw.length<2){ $('#hits').innerHTML=''; return; }
-  if(!IDX) buildIndex();
   const q=norm(raw), qa=noArt(q), w=numw(q), wa=noArt(w);
   if(!qa){ $('#hits').innerHTML=''; return; }
   const hits=[];
@@ -817,7 +848,7 @@ function search(){
     const sc=score(e,q,qa,w,wa);
     if(sc<Infinity) hits.push([sc,e]);
   }
-  hits.sort((a,b)=>a[0]-b[0]||b[1].plays-a[1].plays||
+  hits.sort((a,b)=>a[0]-b[0]||(b[1].plays+b[1].lplays)-(a[1].plays+a[1].lplays)||
     a[1].title.localeCompare(b[1].title,undefined,{numeric:true}));
   const top=hits.slice(0,60);
   if(!top.length){
@@ -831,7 +862,8 @@ function search(){
     const e=h[1], k=kindOf(e);
     return '<li><button class="hit" data-i="'+i+'">'+esc(e.title)+
       ' <span class="sub">('+e.year+(k?', '+esc(k):'')+') \u2014 '+
-      fmt(e.plays)+' airing'+(e.plays===1?'':'s')+'</span></button></li>';
+      fmt(e.plays)+' airing'+(e.plays===1?'':'s')+
+      (e.lplays?', '+fmt(e.lplays)+' in 1994&ndash;2020':'')+'</span></button></li>';
   }).join('')+'</ul>';
   $('#hits').querySelectorAll('.hit').forEach(b=>b.onclick=()=>{
     $('#hits').innerHTML=''; showFilm(top[+b.dataset.i][1]); });
@@ -888,8 +920,8 @@ async function showFilm(e){
   const slot=$('#foundLegacy');
   if(!slot || !S.legacy) return;
   const LD=await legacyDates();
-  const ds=LD[noArt(norm(e.title))+'|'+e.year];
-  if(!ds || !ds.length) return;
+  const ds=[].concat(...(e.lkeys||[]).map(k=>LD[k]||[])).sort().reverse();
+  if(!ds.length) return;
   const L=S.legacy;
   slot.innerHTML=
     '<p style="margin:1.3rem 0 .2rem"><strong>'+fmt(ds.length)+
