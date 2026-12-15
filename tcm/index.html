@@ -739,9 +739,9 @@ function buildIndex(){
   for(const id in S.titles){
     const rec=S.titles[id], t=clean(rec[0]), y=rec[1], kind=rec[2]||'';
     if(!t) continue;
-    const n=numw(norm(t)), na=noArt(n), key=na+'|'+y;
+    const n=norm(t), na=noArt(n), w=numw(n), wa=noArt(w), key=na+'|'+y;
     let e=g.get(key);
-    if(!e){ e={title:t,year:y,kind:kind,ids:[],n:n,na:na,plays:0}; g.set(key,e); }
+    if(!e){ e={title:t,year:y,kind:kind,ids:[],n:n,na:na,w:w,wa:wa,plays:0}; g.set(key,e); }
     e.ids.push(id);
     if(t.length>e.title.length) e.title=t;
     if(!e.kind && kind) e.kind=kind;
@@ -769,20 +769,37 @@ function lev(a,b,max){
   return prev[n];
 }
 
-function score(e,q,qa){
-  if(e.n===q||e.na===qa) return 0;
-  if(e.na.startsWith(qa)||e.n.startsWith(q)) return 1;
-  if(e.na.includes(qa)||e.n.includes(q)) return 2;
+/* Lower is better. Whole-word matches rank above matches inside a word
+   ("ten" -> Ten Little Indians before Tender Is the Night). */
+const wordIn=(s,q)=>(' '+s+' ').includes(' '+q+' ');
+function score1(n,na,q,qa,fuzzy){
+  if(n===q||na===qa) return 0;
+  if(na.startsWith(qa+' ')||n.startsWith(q+' ')) return 1;
+  if(wordIn(na,qa)||wordIn(n,q)) return 1.5;
+  if(na.startsWith(qa)||n.startsWith(q)) return 2;
+  if(na.includes(qa)||n.includes(q)) return 2.5;
   const toks=qa.split(' ').filter(Boolean);
-  if(toks.length>1&&toks.every(t=>e.na.includes(t))) return 3;
+  if(toks.length>1&&toks.every(t=>na.includes(t))) return 3;
+  if(!fuzzy) return Infinity;
   const tol=Math.max(1,Math.floor(qa.length/5));
-  let d=lev(qa,e.na,tol);
+  let d=lev(qa,na,tol);
   if(d<=tol) return 4+d/(tol+1);
-  if(e.na.length>qa.length+2){
-    d=lev(qa,e.na.slice(0,qa.length),tol);
+  if(na.length>qa.length+2){
+    d=lev(qa,na.slice(0,qa.length),tol);
     if(d<=tol) return 5+d/(tol+1);
   }
   return Infinity;
+}
+/* Typed form first; then with number words and digits made equal, so
+   "ten" also finds "10" and "40" finds "Forty Takes Willy". A match that
+   needs that swap is never counted as exact. */
+function score(e,q,qa,w,wa){
+  /* No spelling-slip matching for short or all-digit searches: "40" would
+     otherwise also bring up "10" and "42nd Street". */
+  const a=score1(e.n,e.na,q,qa,qa.length>3&&!/^[0-9 ]+$/.test(qa));
+  if(a===0) return 0;
+  const b=score1(e.w,e.wa,w,wa,false);
+  return Math.min(a,b===0?0.5:b);
 }
 
 const kindOf=e=>(e.kind&&e.kind!=='feature')?e.kind:'';
@@ -792,23 +809,24 @@ function search(){
   $('#found').innerHTML='';
   if(raw.length<2){ $('#hits').innerHTML=''; return; }
   if(!IDX) buildIndex();
-  const q=numw(norm(raw)), qa=noArt(q);
+  const q=norm(raw), qa=noArt(q), w=numw(q), wa=noArt(w);
   if(!qa){ $('#hits').innerHTML=''; return; }
   const hits=[];
   for(const e of IDX){
     if(yr&&String(e.year)!==yr) continue;
-    const sc=score(e,q,qa);
+    const sc=score(e,q,qa,w,wa);
     if(sc<Infinity) hits.push([sc,e]);
   }
   hits.sort((a,b)=>a[0]-b[0]||b[1].plays-a[1].plays||
     a[1].title.localeCompare(b[1].title,undefined,{numeric:true}));
-  const top=hits.slice(0,12);
+  const top=hits.slice(0,60);
   if(!top.length){
     $('#hits').innerHTML='<p class="sub">Nothing matching &ldquo;'+esc(raw)+'&rdquo;'+
       (yr?' released in '+esc(yr):'')+' is in the archive.</p>';
     return;
   }
-  if(top.length===1||top[0][0]===0){ $('#hits').innerHTML=''; showFilm(top[0][1]); return; }
+  /* Open a film straight away only when nothing else has the words typed. */
+  if(top.length===1||(top[0][0]===0&&!(top[1][0]<=3))){ $('#hits').innerHTML=''; showFilm(top[0][1]); return; }
   $('#hits').innerHTML='<ul class="hits">'+top.map((h,i)=>{
     const e=h[1], k=kindOf(e);
     return '<li><button class="hit" data-i="'+i+'">'+esc(e.title)+
