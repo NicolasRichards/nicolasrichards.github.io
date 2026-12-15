@@ -716,6 +716,12 @@ $('#measure').onclick=e=>{
 const norm=s=>clean(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'')
   .toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const noArt=s=>s.replace(/^(the|a|an) /,'');
+/* Search only: number words and digits match each other, so "40 takes"
+   finds "Forty Takes Willy" and "oceans eleven" finds "Ocean's 11". */
+const NUMW={zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,
+  eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,
+  nineteen:19,twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90,hundred:100};
+const numw=s=>s.replace(/[a-z]+/g,w=>Object.prototype.hasOwnProperty.call(NUMW,w)?String(NUMW[w]):w);
 let IDX=null; const AIR={};
 
 function buildYearPicker(){
@@ -733,9 +739,9 @@ function buildIndex(){
   for(const id in S.titles){
     const rec=S.titles[id], t=clean(rec[0]), y=rec[1], kind=rec[2]||'';
     if(!t) continue;
-    const na=noArt(norm(t)), key=na+'|'+y;
+    const n=numw(norm(t)), na=noArt(n), key=na+'|'+y;
     let e=g.get(key);
-    if(!e){ e={title:t,year:y,kind:kind,ids:[],n:norm(t),na:na,plays:0}; g.set(key,e); }
+    if(!e){ e={title:t,year:y,kind:kind,ids:[],n:n,na:na,plays:0}; g.set(key,e); }
     e.ids.push(id);
     if(t.length>e.title.length) e.title=t;
     if(!e.kind && kind) e.kind=kind;
@@ -786,7 +792,7 @@ function search(){
   $('#found').innerHTML='';
   if(raw.length<2){ $('#hits').innerHTML=''; return; }
   if(!IDX) buildIndex();
-  const q=norm(raw), qa=noArt(q);
+  const q=numw(norm(raw)), qa=noArt(q);
   if(!qa){ $('#hits').innerHTML=''; return; }
   const hits=[];
   for(const e of IDX){
@@ -794,7 +800,8 @@ function search(){
     const sc=score(e,q,qa);
     if(sc<Infinity) hits.push([sc,e]);
   }
-  hits.sort((a,b)=>a[0]-b[0]||b[1].plays-a[1].plays||a[1].title.localeCompare(b[1].title));
+  hits.sort((a,b)=>a[0]-b[0]||b[1].plays-a[1].plays||
+    a[1].title.localeCompare(b[1].title,undefined,{numeric:true}));
   const top=hits.slice(0,12);
   if(!top.length){
     $('#hits').innerHTML='<p class="sub">Nothing matching &ldquo;'+esc(raw)+'&rdquo;'+
