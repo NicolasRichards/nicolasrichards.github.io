@@ -196,7 +196,7 @@
 
       <section>
         <h2>Most-aired films</h2>
-        <p class="note">The twenty titles TCM returned to most often.</p>
+        <p class="note">The twenty titles TCM returned to most often, plus any tied with the twentieth.</p>
         <svg class="chart" id="cFilms"></svg>
         <details><summary>Show as table</summary><div id="tFilms"></div></details>
       </section>
@@ -405,11 +405,17 @@ function decadeRows(){
     .map(d=>({label:d+'s', axis:(d<2000?String(d).slice(2):String(d))+'s',
               value:byDec[d][S.measure]}));
 }
+/* Ties go A-Z, skipping a leading The, A or An (The Big Sleep sorts with
+   the B's). Every film tied with the last row stays in, so the list can run
+   past n. */
 function topFilms(n=20){
-  const t=filmTotals();
-  return Object.entries(t).filter(([id])=>S.titles[id])
-    .sort((a,b)=>b[1]-a[1]||S.titles[a[0]][0].localeCompare(S.titles[b[0]][0]))
-    .slice(0,n).map(([id,v])=>({label:S.titles[id][0], sub:'('+S.titles[id][1]+')', value:v}));
+  const t=filmTotals(), k=id=>noArt(norm(S.titles[id][0]));
+  const rows=Object.entries(t).filter(([id])=>S.titles[id])
+    .sort((a,b)=>b[1]-a[1]||k(a[0]).localeCompare(k(b[0]),undefined,{numeric:true})||
+      S.titles[a[0]][1]-S.titles[b[0]][1]);
+  let m=Math.min(n,rows.length);
+  while(m>0&&m<rows.length&&rows[m][1]===rows[m-1][1]) m++;
+  return rows.slice(0,m).map(([id,v])=>({label:S.titles[id][0], sub:'('+S.titles[id][1]+')', value:v}));
 }
 function topPeople(role,n=20){
   const t={};
