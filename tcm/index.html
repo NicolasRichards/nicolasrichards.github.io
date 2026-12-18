@@ -171,19 +171,6 @@
     <div id="main" hidden>
 
       <section>
-        <h2>Films by decade</h2>
-        <p class="note" id="decadeNote"></p>
-        <div class="ctl-row" style="margin-bottom:1.2rem">
-          <div class="seg" id="measure">
-            <button data-m="airings" aria-pressed="true">Airings</button>
-            <button data-m="titles" aria-pressed="false">Distinct films</button>
-          </div>
-        </div>
-        <svg class="chart" id="cDecade"></svg>
-        <details><summary>Show as table</summary><div id="tDecade"></div></details>
-      </section>
-
-      <section>
         <h2>Look up a film</h2>
         <p class="note">Has TCM shown it, and when? Spelling need not be exact.
         Add a release year if two films share a title. This covers every year in the
@@ -197,6 +184,19 @@
         </div>
         <div id="hits" aria-live="polite"></div>
         <div id="found"></div>
+      </section>
+
+      <section>
+        <h2>Films by decade</h2>
+        <p class="note" id="decadeNote"></p>
+        <div class="ctl-row" style="margin-bottom:1.2rem">
+          <div class="seg" id="measure">
+            <button data-m="airings" aria-pressed="true">Airings</button>
+            <button data-m="titles" aria-pressed="false">Distinct films</button>
+          </div>
+        </div>
+        <svg class="chart" id="cDecade"></svg>
+        <details><summary>Show as table</summary><div id="tDecade"></div></details>
       </section>
 
       <section>
