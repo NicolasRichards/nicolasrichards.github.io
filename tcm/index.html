@@ -84,7 +84,8 @@
   .toc a{color:var(--accent); text-decoration:none}
   .toc a:hover{color:var(--accent-hov); text-decoration:underline}
   /* clear the sticky header + year bar when jumping to a section */
-  .tcm section{scroll-margin-top:calc(var(--nav-h,60px) + var(--ctl-h,56px) + 12px)}
+  #lookup{margin-top:2rem}
+  .tcm section,#lookup{scroll-margin-top:calc(var(--nav-h,60px) + var(--ctl-h,56px) + 12px)}
   @media(prefers-reduced-motion:no-preference){ html{scroll-behavior:smooth} }
 
   /* film lookup */
@@ -145,6 +146,22 @@
           <h1 style="font-family:'Playfair Display',Georgia,serif; color:var(--heading); font-size:2.4rem; line-height:1.15; margin:0 0 .6rem">What TCM Showed</h1>
           <p style="max-width:62ch; margin-bottom:0">Every film Turner Classic Movies has aired since <span id="since">February 2021</span> &mdash;
           <span id="headline"></span> Built from TCM&rsquo;s own published schedules, refreshed every morning.</p>
+
+          <div id="lookup">
+            <h2>Look up a film</h2>
+            <p class="note">Has TCM shown it, and when? Spelling need not be exact.
+            Add a release year if two films share a title. This covers every year in the
+            archive, whatever is selected in the year bar below.</p>
+            <div class="look">
+              <input type="search" id="q" autocomplete="off" spellcheck="false" disabled
+                     placeholder="Loading the archive&hellip;" aria-label="Film title">
+              <select id="qy" aria-label="Release year" disabled>
+                <option value="">Any release year</option>
+              </select>
+            </div>
+            <div id="hits" aria-live="polite"></div>
+            <div id="found"></div>
+          </div>
         </div>
         <div class="toc" id="toc" role="navigation" aria-label="On this page"></div>
       </div>
@@ -169,22 +186,6 @@
   <div class="tcm">
     <div id="app" class="loading">Loading the archive&hellip;</div>
     <div id="main" hidden>
-
-      <section>
-        <h2>Look up a film</h2>
-        <p class="note">Has TCM shown it, and when? Spelling need not be exact.
-        Add a release year if two films share a title. This covers every year in the
-        archive, whatever is selected above.</p>
-        <div class="look">
-          <input type="search" id="q" autocomplete="off" spellcheck="false"
-                 placeholder="e.g. philadelphia story" aria-label="Film title">
-          <select id="qy" aria-label="Release year">
-            <option value="">Any release year</option>
-          </select>
-        </div>
-        <div id="hits" aria-live="polite"></div>
-        <div id="found"></div>
-      </section>
 
       <section>
         <h2>Films by decade</h2>
@@ -337,6 +338,8 @@ async function boot(){
   $('#since').textContent=since();
   S.meta.caveats.forEach(c=>{const li=document.createElement('li');li.textContent=c;$('#caveats').append(li)});
   $('#app').hidden=true; $('#main').hidden=false;
+  $('#q').disabled=false; $('#qy').disabled=false;
+  $('#q').placeholder='e.g. philadelphia story';
   fetch(DATA+'legacy-meta.json').then(r=>r.ok?r.json():null)
     .then(o=>{S.legacy=o; renderLegacy(); buildToc();})
     .catch(()=>{ buildToc(); });
@@ -1012,10 +1015,6 @@ async function openFromUrl(first){
     $('#q').value=e.title; $('#qy').value=''; $('#hits').innerHTML='';
     setFilmUrl(e,'replace'); showFilm(e);
   }
-  if(first){
-    const sec=$('#q').closest('section');
-    if(sec) requestAnimationFrame(()=>sec.scrollIntoView());
-  }
 }
 addEventListener('popstate',()=>openFromUrl(false));
 
@@ -1030,7 +1029,7 @@ $('#q').onkeydown=ev=>{
 /* Contents list, derived from the sections themselves so it cannot drift. */
 function buildToc(){
   const host=$('#toc'); if(!host) return;
-  const items=[...document.querySelectorAll('#main > section')].map(sec=>{
+  const items=[...document.querySelectorAll('#lookup, #main > section')].map(sec=>{
     const h=sec.querySelector('h2'); if(!h) return '';
     if(!sec.id) sec.id='s-'+h.textContent.toLowerCase()
       .replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
