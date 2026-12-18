@@ -112,6 +112,11 @@
     columns:2; column-gap:2.2rem}
   ol.dates li{margin-bottom:.25rem; break-inside:avoid}
   @media(max-width:620px){ ol.dates{columns:1} }
+  .share{display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; margin:.2rem 0 .7rem}
+  button.copy{cursor:pointer; background:transparent; color:var(--accent);
+    border:1px solid var(--border); border-radius:6px; padding:.35rem .75rem;
+    font-family:'Lora',Georgia,serif; font-size:.82rem}
+  button.copy:hover{border-color:var(--accent); color:var(--accent-hov)}
 </style>
 </head>
 <body>
@@ -336,6 +341,7 @@ async function boot(){
     .then(o=>{S.legacy=o; renderLegacy(); buildToc();})
     .catch(()=>{ buildToc(); });
   render();
+  openFromUrl(true);
 }
 
 function buildYears(){
@@ -844,7 +850,7 @@ function legacyIndexData(){
 async function search(){
   if(!IDX){ await legacyIndexData(); if(!IDX) buildIndex(); }
   const raw=$('#q').value.trim(), yr=$('#qy').value;
-  $('#found').innerHTML='';
+  $('#found').innerHTML=''; setFilmUrl(null,'replace');
   if(raw.length<2){ $('#hits').innerHTML=''; return; }
   const q=norm(raw), qa=noArt(q), w=numw(q), wa=noArt(w);
   if(!qa){ $('#hits').innerHTML=''; return; }
@@ -863,7 +869,7 @@ async function search(){
     return;
   }
   /* Open a film straight away only when nothing else has the words typed. */
-  if(top.length===1||(top[0][0]===0&&!(top[1][0]<=3))){ $('#hits').innerHTML=''; showFilm(top[0][1]); return; }
+  if(top.length===1||(top[0][0]===0&&!(top[1][0]<=3))){ $('#hits').innerHTML=''; openFilm(top[0][1],'replace'); return; }
   $('#hits').innerHTML='<ul class="hits">'+top.map((h,i)=>{
     const e=h[1], k=kindOf(e);
     return '<li><button class="hit" data-i="'+i+'">'+esc(e.title)+
@@ -872,7 +878,7 @@ async function search(){
       (e.lplays?', '+fmt(e.lplays)+' in 1994&ndash;2020':'')+'</span></button></li>';
   }).join('')+'</ul>';
   $('#hits').querySelectorAll('.hit').forEach(b=>b.onclick=()=>{
-    $('#hits').innerHTML=''; showFilm(top[+b.dataset.i][1]); });
+    $('#hits').innerHTML=''; openFilm(top[+b.dataset.i][1],'push'); });
 }
 
 const LEGACY_SLOT='<div id="foundLegacy"></div>';
@@ -910,6 +916,8 @@ async function showFilm(e){
      published schedule is left out until it airs. */
   const n=dates.length;
   host.innerHTML='<div class="found">'+head+
+    '<div class="share"><button class="copy" type="button" id="copyLink">Copy link to this film</button>'+
+    '<span class="sub" id="copyMsg" aria-live="polite"></span></div>'+
     '<div class="bignum">'+fmt(n)+'</div>'+
     '<p class="sub" style="margin:.15rem 0 0">airing'+(n===1?'':'s')+
       ' since '+since()+'</p>'+
@@ -919,6 +927,15 @@ async function showFilm(e){
     '<p class="sub" style="margin-top:1rem">Dates follow TCM&rsquo;s programming day, '+
     'which runs 6am to 6am. Scheduled airings are not listed until they have aired. Before November 2026 every date comes from that printed '+
     'guide &mdash; what TCM scheduled, which it sometimes revised afterwards.</p></div>';
+
+  const cb=$('#copyLink');
+  if(cb) cb.onclick=()=>{
+    const url=filmUrl(e).href, msg=$('#copyMsg');
+    const done=t=>{ if(msg) msg.textContent=t; };
+    if(navigator.clipboard&&navigator.clipboard.writeText)
+      navigator.clipboard.writeText(url).then(()=>done('Copied.'),()=>done(url));
+    else done(url);
+  };
 
   /* The pre-2021 sample, kept visibly separate: a second heading, its own
      count, and the coverage stated beside it. Never added to the figure
@@ -938,12 +955,76 @@ async function showFilm(e){
     '<ol class="dates">'+ds.map(x=>'<li>'+prettyDate(x)+'</li>').join('')+'</ol>';
 }
 
+/* Shareable links: the open film goes in the address as ?film=title-year,
+   e.g. ?film=philadelphia-story-1940, so the page can be bookmarked or sent.
+   Opening such a link loads straight to that film's dates. A link that names
+   no exact film (an old one, or ?film=casablanca with no year) falls back to
+   an ordinary search for its words. ?movie= is accepted as a synonym. */
+const slugOf=s=>norm(clean(s).replace(/['\u2019]/g,'')).replace(/[^a-z0-9]+/g,'-')
+  .replace(/^-+|-+$/g,'');
+const filmSlug=e=>slugOf(e.title)+(e.year?'-'+e.year:'');
+function filmUrl(e){
+  const u=new URL(location.href);
+  u.searchParams.delete('movie');
+  if(e) u.searchParams.set('film',filmSlug(e)); else u.searchParams.delete('film');
+  u.hash='';
+  return u;
+}
+function setFilmUrl(e,mode){
+  if(!history.replaceState) return;
+  const u=filmUrl(e);
+  if(u.href===location.href) return;
+  /* Before stepping to a film, remember the search on the current entry so
+     Back returns to the list of matches rather than an empty box. */
+  if(mode==='push'){
+    history.replaceState({q:$('#q').value,qy:$('#qy').value},'',location.href);
+    history.pushState(null,'',u);
+  } else history.replaceState(history.state,'',u);
+}
+function openFilm(e,mode){ setFilmUrl(e,mode); showFilm(e); }
+
+async function openFromUrl(first){
+  const p=new URLSearchParams(location.search);
+  const raw=clean(p.get('film')||p.get('movie')||'');
+  if(!raw){
+    if(!first){
+      const st=history.state||{};
+      $('#q').value=st.q||''; $('#qy').value=st.qy||'';
+      $('#hits').innerHTML=''; $('#found').innerHTML='';
+      if(st.q) await search();
+    }
+    return;
+  }
+  if(!IDX){ await legacyIndexData(); if(!IDX) buildIndex(); }
+  const slug=slugOf(raw);
+  const best=list=>list.sort((a,b)=>(b.plays+b.lplays)-(a.plays+a.lplays))[0];
+  let e=best(IDX.filter(x=>filmSlug(x)===slug));
+  if(!e){ /* the same words without "the/a/an" or punctuation differences */
+    const m=slug.match(/^(.*?)(?:-(\d{4}))?$/), words=m[1].replace(/-/g,' ');
+    const k=noArt(words), y=m[2]||'';
+    e=best(IDX.filter(x=>(!y||String(x.year)===y)&&(noArt(slugOf(x.title).replace(/-/g,' '))===k)));
+    if(!e){
+      $('#q').value=words; $('#qy').value=[...$('#qy').options].some(o=>o.value===y)?y:'';
+      await search();
+    }
+  }
+  if(e){
+    $('#q').value=e.title; $('#qy').value=''; $('#hits').innerHTML='';
+    setFilmUrl(e,'replace'); showFilm(e);
+  }
+  if(first){
+    const sec=$('#q').closest('section');
+    if(sec) requestAnimationFrame(()=>sec.scrollIntoView());
+  }
+}
+addEventListener('popstate',()=>openFromUrl(false));
+
 let _st;
 $('#q').oninput=()=>{clearTimeout(_st); _st=setTimeout(search,160)};
 $('#qy').onchange=search;
 $('#q').onkeydown=ev=>{
   if(ev.key==='Enter'){ ev.preventDefault(); clearTimeout(_st); search(); }
-  if(ev.key==='Escape'){ $('#q').value=''; $('#hits').innerHTML=''; $('#found').innerHTML=''; }
+  if(ev.key==='Escape'){ $('#q').value=''; $('#hits').innerHTML=''; $('#found').innerHTML=''; setFilmUrl(null,'replace'); }
 };
 
 /* Contents list, derived from the sections themselves so it cannot drift. */
