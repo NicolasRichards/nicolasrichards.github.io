@@ -42,6 +42,11 @@
   .chk input{accent-color:var(--accent); width:1rem; height:1rem; cursor:pointer}
   .chk:hover{color:var(--accent-hov)}
   .cats{margin-top:.55rem; gap:1.1rem}
+  .kinds{gap:1.3rem; margin:.2rem 0 .9rem}
+  .kinds .chk{font-size:.95rem}
+  .kinds input{color-scheme:dark}
+  #measureTopRow[hidden]{display:none}
+  .kinds .chk:has(input:checked){color:var(--heading)}
 
   .chart{width:100%; display:block; overflow:visible}
   .bar{fill:var(--accent)}
@@ -201,62 +206,23 @@
       </section>
 
       <section>
-        <h2>Most-aired films</h2>
-        <p class="note">The twenty titles TCM returned to most often, plus any tied with the twentieth.</p>
-        <svg class="chart" id="cFilms"></svg>
-        <details><summary>Show as table</summary><div id="tFilms"></div></details>
-      </section>
-
-      <section>
-        <h2>Most-aired genres</h2>
-        <p class="note" id="noteGenre"></p>
-        <div class="ctl-row" style="margin-bottom:1.1rem">
-          <div class="seg" id="measureGenre">
+        <h2>Most aired</h2>
+        <div class="ctl-row kinds" id="kind" role="radiogroup" aria-label="Chart">
+          <label class="chk"><input type="radio" name="kind" value="films" checked> Films</label>
+          <label class="chk"><input type="radio" name="kind" value="genre"> Genres</label>
+          <label class="chk"><input type="radio" name="kind" value="cast"> Actors</label>
+          <label class="chk"><input type="radio" name="kind" value="director"> Directors</label>
+          <label class="chk"><input type="radio" name="kind" value="writer"> Writers</label>
+        </div>
+        <p class="note" id="noteTop"></p>
+        <div class="ctl-row" id="measureTopRow" style="margin-bottom:1.1rem" hidden>
+          <div class="seg" id="measureTop">
             <button data-m="airings" aria-pressed="true">Airings</button>
             <button data-m="films" aria-pressed="false">Distinct films</button>
           </div>
         </div>
-        <svg class="chart" id="cGenre"></svg>
-        <details><summary>Show as table</summary><div id="tGenre"></div></details>
-      </section>
-
-      <section>
-        <h2>Most-aired directors</h2>
-        <p class="note" id="noteDirector"></p>
-        <div class="ctl-row" style="margin-bottom:1.1rem">
-          <div class="seg pm" data-role="director">
-            <button data-m="airings" aria-pressed="true">Airings</button>
-            <button data-m="films" aria-pressed="false">Distinct films</button>
-          </div>
-        </div>
-        <svg class="chart" id="cDirector"></svg>
-        <details><summary>Show as table</summary><div id="tDirector"></div></details>
-      </section>
-
-      <section>
-        <h2>Most-aired actors</h2>
-        <p class="note" id="noteCast"></p>
-        <div class="ctl-row" style="margin-bottom:1.1rem">
-          <div class="seg pm" data-role="cast">
-            <button data-m="airings" aria-pressed="true">Airings</button>
-            <button data-m="films" aria-pressed="false">Distinct films</button>
-          </div>
-        </div>
-        <svg class="chart" id="cCast"></svg>
-        <details><summary>Show as table</summary><div id="tCast"></div></details>
-      </section>
-
-      <section>
-        <h2>Most-aired writers</h2>
-        <p class="note" id="noteWriter"></p>
-        <div class="ctl-row" style="margin-bottom:1.1rem">
-          <div class="seg pm" data-role="writer">
-            <button data-m="airings" aria-pressed="true">Airings</button>
-            <button data-m="films" aria-pressed="false">Distinct films</button>
-          </div>
-        </div>
-        <svg class="chart" id="cWriter"></svg>
-        <details><summary>Show as table</summary><div id="tWriter"></div></details>
+        <svg class="chart" id="cTop"></svg>
+        <details><summary>Show as table</summary><div id="tTop"></div></details>
       </section>
 
       <section>
@@ -308,9 +274,9 @@
 const DATA='data/';
 const S={meta:null,titles:{},plays:{},people:{},credits:{},years:[],sel:new Set(),
          measure:'airings',
-         pmeasure:{director:'airings',cast:'airings',writer:'airings'},
+         kind:'films', tmeasure:'airings',
          cats:{short:true,cartoon:true,documentary:true},
-         gmeasure:'airings', legacy:null, legacyDates:null};
+         legacy:null, legacyDates:null};
 const $=s=>document.querySelector(s);
 const fmt=n=>n.toLocaleString();
 const clean=s=>String(s==null?'':s).replace(/[\u0000-\u001f\u007f]/g,'').trim();
@@ -489,7 +455,7 @@ function genreRows(n=14){
       (films[g]=films[g]||new Set()).add(id);
     }
   }
-  const src=(S.gmeasure==='films')
+  const src=(S.tmeasure==='films')
     ? Object.fromEntries(Object.entries(films).map(([g,set])=>[g,set.size]))
     : air;
   const rows=Object.entries(src).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))
@@ -622,34 +588,47 @@ function render(){
     : 'Counting distinct films — how many different titles from each decade appear at all. A film shown twenty times counts once.';
   barsVertical($('#cDecade'),dr,S.measure==='airings'?'airings':'distinct films');
   table($('#tDecade'),dr,['Decade',S.measure==='airings'?'Airings':'Films']);
-  const f=topFilms(); barsHorizontal($('#cFilms'),f,'airings'); table($('#tFilms'),f,['Film','Airings']);
-  const gr=genreRows(), gUnit=(S.gmeasure==='films')?'films':'airings';
-  $('#noteGenre').textContent =
-    (S.gmeasure==='airings'
-      ? 'Counted once per airing. A film counts in each of its genres, many '
-      + 'films having more than one genre (which is why you cannot add the '
-      + 'counts to get a total number of airings). '
-      : 'Distinct films in each genre, counted once however often they aired. '
-      + 'A film counts in each of its genres, many films having more than '
-      + 'one genre (which is why you cannot add the counts to get a total '
-      + 'number of films). ')
-    + `Genres come from The Movie Database, which identified ${fmt(gr.coverage[0])} of the ${fmt(gr.coverage[1])} films in view.`;
-  barsHorizontal($('#cGenre'),gr,gUnit);
-  table($('#tGenre'),gr,['Genre',(S.gmeasure==='films')?'Films':'Airings']);
-  [['director','Director'],['cast','Cast'],['writer','Writer']].forEach(([k,L])=>{
-    const mode=S.pmeasure[k], svg=$('#c'+L);
-    $('#note'+L).textContent=PNOTE[k][mode]();
-    const rows=(mode==='films')?topPeopleFilms(k):topPeople(k);
-    if(rows===null){ svg.setAttribute('height',54);
-      svg.innerHTML=`<text class="axis" x="0" y="28">Loading credits\u2026</text>`;
-      $('#t'+L).innerHTML=''; return; }
-    const unit=(mode==='films')?'films':'airings';
-    if(!rows.length){ svg.setAttribute('height',54);
-      svg.innerHTML=`<text class="axis" x="0" y="28">No credits yet for the selected years.</text>`; }
-    else barsHorizontal(svg,rows,unit);
-    table($('#t'+L),rows,[L,(mode==='films')?'Films':'Airings']);
-  });
+  renderTop();
   $('#dlNote').textContent=`${S.sel.size} year${S.sel.size>1?'s':''} selected`;
+}
+
+const KIND={genre:'Genre',cast:'Actor',director:'Director',writer:'Writer'};
+function renderTop(){
+  const k=S.kind, svg=$('#cTop'), tbl=$('#tTop'), note=$('#noteTop');
+  $('#measureTopRow').hidden=(k==='films');
+  $('#measureTop').querySelectorAll('button').forEach(x=>
+    x.setAttribute('aria-pressed', x.dataset.m===S.tmeasure?'true':'false'));
+  if(k==='films'){
+    note.textContent='The twenty titles TCM returned to most often, plus any tied with the twentieth.';
+    const f=topFilms(); barsHorizontal(svg,f,'airings'); table(tbl,f,['Film','Airings']);
+    return;
+  }
+  const mode=S.tmeasure, unit=(mode==='films')?'films':'airings',
+        col=(mode==='films')?'Films':'Airings';
+  if(k==='genre'){
+    const gr=genreRows();
+    note.textContent =
+      (mode==='airings'
+        ? 'Counted once per airing. A film counts in each of its genres, many '
+        + 'films having more than one genre (which is why you cannot add the '
+        + 'counts to get a total number of airings). '
+        : 'Distinct films in each genre, counted once however often they aired. '
+        + 'A film counts in each of its genres, many films having more than '
+        + 'one genre (which is why you cannot add the counts to get a total '
+        + 'number of films). ')
+      + `Genres come from The Movie Database, which identified ${fmt(gr.coverage[0])} of the ${fmt(gr.coverage[1])} films in view.`;
+    barsHorizontal(svg,gr,unit); table(tbl,gr,['Genre',col]);
+    return;
+  }
+  note.textContent=PNOTE[k][mode]();
+  const rows=(mode==='films')?topPeopleFilms(k):topPeople(k);
+  if(rows===null){ svg.setAttribute('height',54);
+    svg.innerHTML=`<text class="axis" x="0" y="28">Loading credits\u2026</text>`;
+    tbl.innerHTML=''; return; }
+  if(!rows.length){ svg.setAttribute('height',54);
+    svg.innerHTML=`<text class="axis" x="0" y="28">No credits yet for the selected years.</text>`; }
+  else barsHorizontal(svg,rows,unit);
+  table(tbl,rows,[KIND[k],col]);
 }
 
 function download(name,text){
@@ -690,34 +669,22 @@ document.querySelectorAll('#cats input[data-cat]').forEach(box=>{
   };
 });
 
-document.querySelectorAll('.seg.pm').forEach(seg=>{
-  seg.onclick=async e=>{
-    const b=e.target.closest('button'); if(!b) return;
-    const role=seg.dataset.role, mode=b.dataset.m;
-    if(S.pmeasure[role]===mode) return;
-    S.pmeasure[role]=mode;
-    seg.querySelectorAll('button').forEach(x=>
-      x.setAttribute('aria-pressed', x===b?'true':'false'));
-    render();
-    if(mode==='films' && !S.credits[role]){
-      try{
-        S.credits[role]=await (await fetch(`${DATA}credits-${role}.json`)).json();
-      }catch(err){
-        S.pmeasure[role]='airings';
-        seg.querySelectorAll('button').forEach(x=>
-          x.setAttribute('aria-pressed', x.dataset.m==='airings'?'true':'false'));
-      }
-      render();
-    }
-  };
-});
-
-$('#measureGenre').onclick=e=>{
-  const b=e.target.closest('button'); if(!b) return;
-  S.gmeasure=b.dataset.m;
-  $('#measureGenre').querySelectorAll('button').forEach(x=>
-    x.setAttribute('aria-pressed', x===b?'true':'false'));
+/* People charts need a credits file when counting distinct films (and
+   whenever a category box is unchecked); fetch it the first time. */
+async function ensureTopCredits(){
+  const k=S.kind;
+  if(!(k in PNOTE) || S.credits[k]) return;
+  if(S.tmeasure!=='films' && allCats()) return;
   render();
+  if(!(await needCredits(k)) && S.tmeasure==='films') S.tmeasure='airings';
+  render();
+}
+document.querySelectorAll('#kind input[name=kind]').forEach(r=>{
+  r.onchange=()=>{ if(!r.checked) return; S.kind=r.value; hideTip(); render(); ensureTopCredits(); };
+});
+$('#measureTop').onclick=e=>{
+  const b=e.target.closest('button'); if(!b || S.tmeasure===b.dataset.m) return;
+  S.tmeasure=b.dataset.m; render(); ensureTopCredits();
 };
 
 $('#measure').onclick=e=>{
