@@ -882,8 +882,8 @@ async function showFilm(e){
   const ids=new Set(e.ids), dates=[];
   S.years.forEach(y=>(AIR[y]||[]).forEach(r=>{ if(ids.has(r[1])) dates.push(r[0]); }));
   dates.sort(); dates.reverse();
-  /* Only airings that have already happened are in the archive; TCM's
-     published schedule is left out until it airs. */
+  /* The archive runs through tomorrow's programming day; the rest of TCM's
+     published schedule is left out until its day comes. */
   const n=dates.length;
   host.innerHTML='<div class="found">'+head+
     '<div class="share"><button class="copy" type="button" id="copyLink">Copy link to this film</button>'+
@@ -895,7 +895,7 @@ async function showFilm(e){
       :'<p class="sub" style="margin-top:.6rem">No airings recorded.</p>')+
     LEGACY_SLOT +
     '<p class="sub" style="margin-top:1rem">Dates follow TCM&rsquo;s programming day, '+
-    'which runs 6am to 6am. Scheduled airings are not listed until they have aired. Before November 2026 every date comes from that printed '+
+    'which runs 6am to 6am. Today\u2019s and tomorrow\u2019s scheduled airings are included; later ones are not. Before November 2026 every date comes from that printed '+
     'guide &mdash; what TCM scheduled, which it sometimes revised afterwards.</p></div>';
 
   const cb=$('#copyLink');
