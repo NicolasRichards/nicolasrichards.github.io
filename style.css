@@ -603,6 +603,34 @@ nav.humor-toc li { margin-bottom: 0.35rem; break-inside: avoid; }
   .subnav-links a { padding: 0.5rem 0.55rem; font-size: 0.68rem; letter-spacing: 0.02em; }
 }
 
+/* ── Apps contents box ── */
+/* Mirrors the contents box on /tcm: heading and tagline on the left, a
+   boxed list of the apps on the right, stacking on narrow screens. */
+.apps-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2.4rem;
+  align-items: start;
+}
+
+.apps-toc {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-card);
+  padding: 1rem 1.2rem;
+  min-width: 13.5rem;
+}
+
+.apps-toc ol { list-style: none; margin: 0; padding: 0; font-size: 0.95rem; }
+.apps-toc li { margin: 0 0 0.4rem; }
+.apps-toc li:last-child { margin-bottom: 0; }
+
+.app-row { scroll-margin-top: 80px; }
+
+@media (max-width: 780px) {
+  .apps-hero { grid-template-columns: 1fr; gap: 1.4rem; }
+}
+
 /* ── Footer ── */
 footer {
   border-top: 1px solid var(--border);
