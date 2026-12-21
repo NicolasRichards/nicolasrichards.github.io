@@ -503,6 +503,75 @@ hr {
   margin-top: 1.5rem;
 }
 
+/* ── Writing sub-tabs ── */
+/* The bare `nav` rule above styles the site header; these navs sit inside
+   <main>, so undo its fixed height and flex row. */
+nav.subnav,
+nav.humor-toc {
+  max-width: none;
+  height: auto;
+  padding: 0;
+  margin: 0 0 2rem;
+  display: block;
+}
+
+.subnav-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.75rem;
+  list-style: none;
+  padding: 0 0 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.subnav-links a {
+  color: var(--text-muted);
+  font-family: 'Lora', Georgia, serif;
+  font-size: 0.85rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-decoration: none;
+  padding-bottom: 0.75rem;
+  border-bottom: 2px solid transparent;
+}
+
+.subnav-links a:hover,
+.subnav-links a.active {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.subnav-links a.active { border-bottom-color: var(--accent); }
+
+/* ── Maps (Fantasy Books page) ── */
+.map-block { margin: 1.5rem 0 2.5rem; }
+.map-block h3 { margin-bottom: 0.75rem; }
+.map-img { width: 100%; display: block; border: 1px solid var(--border); }
+
+/* ── Humor ── */
+.humor-intro { margin: 1rem 0 1.5rem; }
+
+nav.humor-toc ol {
+  columns: 2;
+  column-gap: 2rem;
+  padding-left: 1.4rem;
+}
+
+nav.humor-toc li { margin-bottom: 0.35rem; break-inside: avoid; }
+
+.humor-piece { scroll-margin-top: 80px; }
+.humor-piece h2 { margin-bottom: 1.25rem; }
+
+.humor-text p { margin-bottom: 1.1rem; }
+.humor-list { margin: 0 0 1.1rem 2.5rem; }
+.humor-top { font-size: 0.85rem; text-align: right; }
+
+@media (max-width: 600px) {
+  nav.humor-toc ol { columns: 1; }
+  .subnav-links { column-gap: 0.9rem; }
+  .subnav-links a { font-size: 0.72rem; letter-spacing: 0.04em; }
+}
+
 /* ── Footer ── */
 footer {
   border-top: 1px solid var(--border);
