@@ -125,7 +125,9 @@ hr {
 
 /* ── Home hero ── */
 .hero {
-  padding: 3rem 0 2rem;
+  /* No top padding: <main> already provides the space below the header,
+     and the two stacked left a large empty band above the text. */
+  padding: 0 0 2rem;
   border-bottom: 1px solid var(--border);
   margin-bottom: 3rem;
 }
