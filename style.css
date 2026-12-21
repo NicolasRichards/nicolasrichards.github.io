@@ -582,13 +582,24 @@ nav.humor-toc li { margin-bottom: 0.35rem; break-inside: avoid; }
 .humor-piece { scroll-margin-top: 80px; }
 .humor-piece h2 { margin-bottom: 1.25rem; }
 
+.humor-art { margin: 0 0 1.75rem; }
+
+.humor-art img {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 8px;
+}
+
 .humor-text p { margin-bottom: 1.1rem; }
 .humor-list { margin: 0 0 1.1rem 2.5rem; }
 .humor-top { font-size: 0.85rem; text-align: right; }
 
 @media (max-width: 600px) {
   nav.humor-toc ol { columns: 1; }
-  .subnav-links { gap: 0.2rem; padding-left: 0; }
+  /* Five tabs do not fit a phone row, so let them wrap rather than hide
+     the last ones off-screen. */
+  .subnav-links { gap: 0.3rem 0.2rem; padding-left: 0; flex-wrap: wrap; overflow: visible; }
   .subnav-links a { padding: 0.5rem 0.55rem; font-size: 0.68rem; letter-spacing: 0.02em; }
 }
 
