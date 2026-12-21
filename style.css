@@ -517,31 +517,51 @@ nav.humor-toc {
 
 .subnav-links {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1.75rem;
+  gap: 0.35rem;
   list-style: none;
-  padding: 0 0 0.75rem;
-  border-bottom: 1px solid var(--border);
+  margin: 0;
+  padding: 0 0 0 0.25rem;
+  /* Baseline drawn as an inset shadow so the open tab can cover it
+     without a negative margin, which overflow-x would clip. */
+  box-shadow: inset 0 -1px 0 var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
+.subnav-links::-webkit-scrollbar { display: none; }
+
+.subnav-links li { flex: 0 0 auto; }
+
 .subnav-links a {
+  display: block;
+  padding: 0.6rem 1.15rem;
   color: var(--text-muted);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 6px 6px 0 0;
   font-family: 'Lora', Georgia, serif;
   font-size: 0.85rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   text-decoration: none;
-  padding-bottom: 0.75rem;
-  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+  transition: color 0.2s, background 0.2s;
 }
 
-.subnav-links a:hover,
-.subnav-links a.active {
-  color: var(--accent);
+.subnav-links a:hover {
+  color: var(--accent-hov);
+  background: #24201c;
   text-decoration: none;
 }
 
-.subnav-links a.active { border-bottom-color: var(--accent); }
+/* The open tab takes the page colour and drops its bottom edge, so it
+   reads as joined to the content below. */
+.subnav-links a.active {
+  color: var(--accent);
+  background: var(--bg);
+  border-bottom-color: var(--bg);
+  border-top: 2px solid var(--accent);
+}
 
 /* ── Maps (Fantasy Books page) ── */
 .map-block { margin: 1.5rem 0 2.5rem; }
@@ -568,8 +588,8 @@ nav.humor-toc li { margin-bottom: 0.35rem; break-inside: avoid; }
 
 @media (max-width: 600px) {
   nav.humor-toc ol { columns: 1; }
-  .subnav-links { column-gap: 0.9rem; }
-  .subnav-links a { font-size: 0.72rem; letter-spacing: 0.04em; }
+  .subnav-links { gap: 0.2rem; padding-left: 0; }
+  .subnav-links a { padding: 0.5rem 0.55rem; font-size: 0.68rem; letter-spacing: 0.02em; }
 }
 
 /* ── Footer ── */
