@@ -586,10 +586,15 @@ nav.humor-toc li { margin-bottom: 0.35rem; break-inside: avoid; }
 
 .humor-art { margin: 0 0 1.75rem; }
 
+/* Wide art fills the column. Square or small art is centered at no more than
+   its own size, so it is neither blown up nor taller than the rest. */
 .humor-art img {
-  width: 100%;
+  width: auto;
   height: auto;
+  max-width: 100%;
+  max-height: 545px;
   display: block;
+  margin: 0 auto;
   border-radius: 8px;
 }
 
