@@ -823,25 +823,29 @@ async function search(){
   if(!IDX){ await legacyIndexData(); if(!IDX) buildIndex(); }
   const raw=$('#q').value.trim(), yr=$('#qy').value;
   $('#found').innerHTML=''; setFilmUrl(null,'replace');
-  if(raw.length<2){ $('#hits').innerHTML=''; return; }
+  if(!raw){ $('#hits').innerHTML=''; return; }
   const q=norm(raw), qa=noArt(q), w=numw(q), wa=noArt(w);
   if(!qa){ $('#hits').innerHTML=''; return; }
+  /* One character is usually the start of a longer title, so it finds only
+     titles that are exactly that ("Z", "M"), and none is opened by itself. */
+  const one=raw.length<2;
   const hits=[];
   for(const e of IDX){
     if(yr&&String(e.year)!==yr) continue;
-    const sc=score(e,q,qa,w,wa);
+    const sc=one?(e.n===q?0:Infinity):score(e,q,qa,w,wa);
     if(sc<Infinity) hits.push([sc,e]);
   }
   hits.sort((a,b)=>a[0]-b[0]||(b[1].plays+b[1].lplays)-(a[1].plays+a[1].lplays)||
     a[1].title.localeCompare(b[1].title,undefined,{numeric:true}));
   const top=hits.slice(0,60);
+  if(!top.length&&one){ $('#hits').innerHTML=''; return; }
   if(!top.length){
     $('#hits').innerHTML='<p class="sub">Nothing matching &ldquo;'+esc(raw)+'&rdquo;'+
       (yr?' released in '+esc(yr):'')+' is in the archive.</p>';
     return;
   }
   /* Open a film straight away only when nothing else has the words typed. */
-  if(top.length===1||(top[0][0]===0&&!(top[1][0]<=3))){ $('#hits').innerHTML=''; openFilm(top[0][1],'replace'); return; }
+  if(!one&&(top.length===1||(top[0][0]===0&&!(top[1][0]<=3)))){ $('#hits').innerHTML=''; openFilm(top[0][1],'replace'); return; }
   $('#hits').innerHTML='<ul class="hits">'+top.map((h,i)=>{
     const e=h[1], k=kindOf(e);
     return '<li><button class="hit" data-i="'+i+'">'+esc(e.title)+
