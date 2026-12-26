@@ -827,8 +827,8 @@ async function search(){
   const q=norm(raw), qa=noArt(q), w=numw(q), wa=noArt(w);
   if(!qa){ $('#hits').innerHTML=''; return; }
   /* One character is usually the start of a longer title, so it finds only
-     titles that are exactly that ("Z", "M"), and none is opened by itself. */
-  const one=raw.length<2;
+     titles that are exactly that (Z, M, "W."), and none is opened by itself. */
+  const one=q.length<2;
   const hits=[];
   for(const e of IDX){
     if(yr&&String(e.year)!==yr) continue;
