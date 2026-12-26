@@ -694,18 +694,106 @@ $('#measure').onclick=e=>{
 const norm=s=>clean(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'')
   .toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const noArt=s=>s.replace(/^(the|a|an) /,'');
-/* Search only: number words and digits match each other, so "40 takes"
-   finds "Forty Takes Willy" and "oceans eleven" finds "Ocean's 11". */
-const NUMW={zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,
+/* Search only: one plain spelling for the many ways a title can be typed, used
+   on titles and on what is typed. Apostrophes close up (dont), initials join
+   (D.O.A., M*A*S*H), "&" and "and" drop out, abbreviations are written out
+   (Dr., St.), British spellings turn American, and numbers become digits
+   (ten thousand, forty-second, Part II, 8 1/2). */
+const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k)?o[k]:undefined;
+const UNITS={zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,
   eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,
-  nineteen:19,twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90,hundred:100};
-/* Also drops "and", which titles write as "&", and closes up a lost
-   apostrophe ("ocean s" -> "oceans"). */
-const numw=s=>{
-  const t=s.replace(/[a-z]+/g,w=>Object.prototype.hasOwnProperty.call(NUMW,w)?String(NUMW[w]):w)
-    .replace(/ s\b/g,'s');
-  return t.replace(/\band\b ?/g,'').trim()||t;
+  nineteen:19};
+const TENS={twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90};
+const ORDS={first:1,second:2,third:3,fourth:4,fifth:5,sixth:6,seventh:7,eighth:8,ninth:9,
+  tenth:10,eleventh:11,twelfth:12,thirteenth:13,fourteenth:14,fifteenth:15,sixteenth:16,
+  seventeenth:17,eighteenth:18,nineteenth:19,twentieth:20,thirtieth:30,fortieth:40,
+  fiftieth:50,sixtieth:60,seventieth:70,eightieth:80,ninetieth:90,hundredth:100};
+const ROMAN={ii:2,iii:3,iv:4,vi:6,vii:7,viii:8,ix:9,xi:11,xii:12,xiii:13,xiv:14,xv:15};
+const ROMAN1={i:1,v:5,x:10};           /* only after "part", "Henry" and the like */
+const BEFORE_ROMAN=new Set(['part','chapter','episode','volume','vol','henry','act']);
+const SAME={mr:'mister',missus:'mrs',dr:'doctor',jr:'junior',sr:'senior',sgt:'sergeant',
+  capt:'captain',lt:'lieutenant',prof:'professor',bros:'brothers',esq:'esquire',vs:'versus',
+  mt:'mount',ft:'fort',blvd:'boulevard',ave:'avenue',ok:'okay',til:'until',till:'until',
+  em:'them',nite:'night',tonite:'tonight',thru:'through',vol:'volume',
+  colour:'color',colours:'colors',honour:'honor',honourable:'honorable',favour:'favor',
+  favourite:'favorite',neighbour:'neighbor',neighbours:'neighbors',harbour:'harbor',
+  humour:'humor',labour:'labor',parlour:'parlor',rumour:'rumor',rumours:'rumors',
+  armour:'armor',armoured:'armored',behaviour:'behavior',theatre:'theater',centre:'center',
+  grey:'gray',programme:'program',catalogue:'catalog',dialogue:'dialog',cheque:'check',
+  traveller:'traveler',travellers:'travelers',travelling:'traveling',defence:'defense',
+  offence:'offense',pyjama:'pajama',pyjamas:'pajamas',jewellery:'jewelry',moustache:'mustache',
+  plough:'plow',tyre:'tire',whisky:'whiskey',goodby:'goodbye'};
+const DIG=/^\d+$/;
+const canon=s=>{
+  const t=clean(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+    .replace(/\u00e6/g,'ae').replace(/\u0153/g,'oe').replace(/\u00f8/g,'o')
+    .replace(/\u00df/g,'ss').replace(/\u0142/g,'l')
+    .replace(/[\u2018\u2019\u02bc\u00b4`]/g,"'")
+    .replace(/(\d),(?=\d{3})/g,'$1').replace(/\u00bd(th)?/g,' 1 2 ')
+    .replace(/\$(?=\d)/g,'').replace(/([a-z])\$/g,'$1s').replace(/\$(?=[a-z])/g,'s')
+    .replace(/\$/g,' dollars ').replace(/%| per cent\b/g,' percent ')
+    .replace(/([a-z]{2}in)'(?![a-z0-9])/g,'$1g').replace(/\bo' /g,'of ')
+    .replace(/'/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+  if(!t) return '';
+  /* Lone letters in a row are initials: "d o a" -> "doa". */
+  const a=[]; let run=false;
+  for(const w of t.split(' ')){
+    const one=w.length===1&&w>='a';
+    if(one&&run) a[a.length-1]+=w; else a.push(w);
+    run=one;
+  }
+  const out=[], small=i=>{              /* number at a[i]: [value, words used, ordinal] */
+    const w=a[i]; if(w===undefined) return null;
+    if(own(UNITS,w)!==undefined) return [UNITS[w],1,false];
+    if(own(ORDS,w)!==undefined) return [ORDS[w],1,true];
+    if(own(TENS,w)===undefined) return null;
+    const x=a[i+1], u=own(UNITS,x), o=own(ORDS,x);
+    if(u>0&&u<10) return [TENS[w]+u,2,false];
+    if(o>0&&o<10) return [TENS[w]+o,2,true];
+    return [TENS[w],1,false];
+  };
+  for(let i=0;i<a.length;){
+    const w=a[i], prev=out[out.length-1];
+    if((w==='and'||w==='n')&&a.length>1){ i++; continue; }
+    let m;
+    if((m=/^(\d+)(?:st|nd|rd|th)$/.exec(w))){ out.push(+m[1]+'th'); i++; continue; }
+    let r=small(i), v, ord=false;
+    if(!r&&DIG.test(w)) r=[+w,1,false];
+    if(!r&&(w==='hundred'||w==='thousand')) r=[1,0,false];
+    if(r){
+      v=r[0]; i+=r[1]; ord=r[2];
+      const skip=()=>{ if(a[i]==='and'&&small(i+1)) i++; };
+      const add=max=>{ if(ord) return; skip(); const x=small(i);
+        if(x&&x[0]>0&&x[0]<max){ v+=x[0]; i+=x[1]; ord=x[2]; } };
+      if(!ord&&!DIG.test(w)&&v>=10&&v<=20&&own(TENS,a[i])!==undefined){  /* nineteen forty one */
+        const x=small(i); v=v*100+x[0]; i+=x[1]; ord=x[2];
+      }
+      if(!ord&&a[i]==='hundred'){ v*=100; i++; add(100); }
+      if(!ord&&a[i]==='thousand'){ v*=1000; i++; add(100); }
+      const k=a[i]==='and'?i+1:i, h=a[k]==='a'?k+1:k;
+      if((prev==='number'||prev==='no'||prev==='part')&&!ord) out.pop();
+      out.push(ord?v+'th':String(v));
+      if(!ord&&a[h]==='half'){ out.push('1','2'); i=h+1; }
+      continue;
+    }
+    if((v=own(ROMAN,w))!==undefined||(BEFORE_ROMAN.has(prev)&&(v=own(ROMAN1,w))!==undefined)){
+      if(prev==='part') out.pop();
+      out.push(String(v)); i++; continue;
+    }
+    if(w==='st'){ out.push(i&&(i===a.length-1||/\dth$/.test(prev))?'street':'saint'); i++; continue; }
+    if(w==='v'&&i&&i<a.length-1){ out.push('versus'); i++; continue; }
+    out.push(own(SAME,w)||w); i++;
+  }
+  return out.join(' ');
 };
+/* The search spelling of a title, with and without spaces, and where in the
+   run-together form each word begins. */
+function setKeys(e){
+  e.k=canon(e.title); e.ka=noArt(e.k); e.kc=e.k.replace(/ /g,'');
+  e.kb=new Set([0]); let at=0;
+  for(const w of e.k.split(' ')){ at+=w.length; e.kb.add(at); }
+  return e;
+}
 let IDX=null; const AIR={};
 
 function buildYearPicker(){
@@ -723,9 +811,9 @@ function buildIndex(){
   for(const id in S.titles){
     const rec=S.titles[id], t=clean(rec[0]), y=rec[1], kind=rec[2]||'';
     if(!t) continue;
-    const n=norm(t), na=noArt(n), w=numw(n), wa=noArt(w), key=na+'|'+y;
+    const n=norm(t), na=noArt(n), key=na+'|'+y;
     let e=g.get(key);
-    if(!e){ e={title:t,year:y,kind:kind,ids:[],n:n,na:na,w:w,wa:wa,plays:0}; g.set(key,e); }
+    if(!e){ e={title:t,year:y,kind:kind,ids:[],n:n,na:na,plays:0}; g.set(key,e); }
     e.ids.push(id);
     if(t.length>e.title.length) e.title=t;
     if(!e.kind && kind) e.kind=kind;
@@ -748,14 +836,13 @@ function buildIndex(){
     if(!e){
       const bar=k.lastIndexOf('|');
       const t=rec?clean(rec[0]):k.slice(0,bar), y=rec?rec[1]:+k.slice(bar+1);
-      const n=norm(t), w=numw(n);
-      e={title:t,year:y,kind:(rec&&rec[2])||'',ids:[],n:n,na:noArt(n),w:w,wa:noArt(w),
-         plays:0,lkeys:[],lplays:0};
+      const n=norm(t);
+      e={title:t,year:y,kind:(rec&&rec[2])||'',ids:[],n:n,na:noArt(n),plays:0,lkeys:[],lplays:0};
       g.set('L|'+k,e);
     }
     e.lkeys.push(k); e.lplays+=LD[k].length;
   }
-  IDX=[...g.values()];
+  IDX=[...g.values()].map(setKeys);
 }
 /* The wiki export's key spelling: accented letters became spaces. */
 const asciiKey=s=>clean(s).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
@@ -798,16 +885,49 @@ function score1(n,na,q,qa,fuzzy){
   }
   return Infinity;
 }
-/* Typed form first; then with number words and digits made equal, so
-   "ten" also finds "10" and "40" finds "Forty Takes Willy". A match that
-   needs that swap is never counted as exact. */
-function score(e,q,qa,w,wa){
+/* The same ranking on the plain spelling, whole words only (the last may be
+   unfinished), then with the spaces ignored: "goodbye", "good bye". */
+function score2(e,t){
+  if(!t.ka) return Infinity;
+  if(e.ka===t.ka||e.k===t.k) return 0.5;
+  if(e.ka.startsWith(t.ka+' ')) return 1;
+  if(wordIn(e.k,t.ka)) return 1.5;
+  const at=t.open?(' '+e.k).indexOf(' '+t.ka):-1;
+  if(at>=0) return 2;
+  if(t.kc.length>3)
+    for(let i=e.kc.indexOf(t.kc);i>=0;i=e.kc.indexOf(t.kc,i+1)){
+      if(!e.kb.has(i)) continue;
+      const end=i+t.kc.length;
+      if(end===e.kc.length&&(i===0||e.k.length-e.ka.length===i+1)) return 0.5;
+      if(e.kb.has(end)) return 1.6;
+      if(t.open) return 2.2;
+    }
+  if(t.toks.length>1){
+    const all=' '+e.k+' ';
+    if(t.toks.every((w,i)=>all.includes(' '+w+(t.open&&i===t.toks.length-1?'':' ')))) return 3;
+  }
+  return Infinity;
+}
+/* What was typed, in both spellings. "Clock, The" is read as "The Clock". */
+function typed(raw){
+  const s=raw.replace(/^(.+),\s*(the|a|an|la|le|les|il|el|los|las|das|der|die|l['\u2019])$/i,
+    (m,x,art)=>art+(/['\u2019]$/.test(art)?'':' ')+x).replace(/\u00bd/g,' 1/2 ');
+  const k=canon(s), t={q:norm(s)||k, k:k, ka:noArt(k)};
+  t.qa=noArt(t.q); t.kc=t.ka.replace(/ /g,''); t.toks=t.k.split(' ');
+  t.open=t.q.split(' ').pop()===t.toks[t.toks.length-1];
+  t.one=t.q.length<2&&t.k.length<2;
   /* No spelling-slip matching for short or all-digit searches: "40" would
      otherwise also bring up "10" and "42nd Street". */
-  const a=score1(e.n,e.na,q,qa,qa.length>3&&!/^[0-9 ]+$/.test(qa));
-  if(a===0) return 0;
-  const b=score1(e.w,e.wa,w,wa,false);
-  return Math.min(a,b===0?0.5:b);
+  t.fuzzy=t.qa.length>3&&!/^[0-9 ]+$/.test(t.qa);
+  return t;
+}
+/* One character is usually the start of a longer title, so it finds only
+   titles that are exactly that (Z, M, "W."). A match that needs the plain
+   spelling is never counted as exact. */
+function score(e,t){
+  if(t.one) return e.n===t.q?0:e.k===t.k?0.5:Infinity;
+  const a=score1(e.n,e.na,t.q,t.qa,t.fuzzy);
+  return a===0?0:Math.min(a,score2(e,t));
 }
 
 const kindOf=e=>(e.kind&&e.kind!=='feature')?e.kind:'';
@@ -824,15 +944,19 @@ async function search(){
   const raw=$('#q').value.trim(), yr=$('#qy').value;
   $('#found').innerHTML=''; setFilmUrl(null,'replace');
   if(!raw){ $('#hits').innerHTML=''; return; }
-  const q=norm(raw), qa=noArt(q), w=numw(q), wa=noArt(w);
-  if(!qa){ $('#hits').innerHTML=''; return; }
-  /* One character is usually the start of a longer title, so it finds only
-     titles that are exactly that (Z, M, "W."), and none is opened by itself. */
-  const one=q.length<2;
+  const t=typed(raw), one=t.one;
+  if(!t.qa){ $('#hits').innerHTML=''; return; }
+  /* "Hamlet 1948" or "Hamlet (1948)": the title, then its release year. */
+  const m=/^(.*[^\s(\[,])[\s,]*[\s(\[,]((?:18|19|20)\d\d)[)\]]?$/.exec(raw);
+  const ty=m?typed(m[1]):null, y=m?+m[2]:0;
   const hits=[];
   for(const e of IDX){
     if(yr&&String(e.year)!==yr) continue;
-    const sc=one?(e.n===q?0:Infinity):score(e,q,qa,w,wa);
+    let sc=score(e,t);
+    if(ty&&ty.qa&&sc>0&&Math.abs(e.year-y)<2){
+      const b=score(e,ty);
+      if(e.year===y) sc=Math.min(sc,b); else if(b<=0.5) sc=Math.min(sc,3.5+b);
+    }
     if(sc<Infinity) hits.push([sc,e]);
   }
   hits.sort((a,b)=>a[0]-b[0]||(b[1].plays+b[1].lplays)-(a[1].plays+a[1].lplays)||
@@ -844,8 +968,9 @@ async function search(){
       (yr?' released in '+esc(yr):'')+' is in the archive.</p>';
     return;
   }
-  /* Open a film straight away only when nothing else has the words typed. */
-  if(!one&&(top.length===1||(top[0][0]===0&&!(top[1][0]<=3)))){ $('#hits').innerHTML=''; openFilm(top[0][1],'replace'); return; }
+  /* Open a film straight away only when nothing else has the words typed,
+     and never on a single character. */
+  if(!one&&(top.length===1||(top[0][0]<=0.5&&!(top[1][0]<=3)))){ $('#hits').innerHTML=''; openFilm(top[0][1],'replace'); return; }
   $('#hits').innerHTML='<ul class="hits">'+top.map((h,i)=>{
     const e=h[1], k=kindOf(e);
     return '<li><button class="hit" data-i="'+i+'">'+esc(e.title)+
