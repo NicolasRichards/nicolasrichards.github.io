@@ -1196,7 +1196,12 @@ async function searchActor(){
   catch(err){ if(seq===_aseq) $('#ahits').innerHTML=
     '<p class="sub">Could not load the cast lists. Try again in a moment.</p>'; return; }
   if(seq!==_aseq) return;
-  const find=fuzzy=>ACTORS.map(a=>[score1(a.n,a.n,q,q,fuzzy),a]).filter(h=>h[0]<Infinity);
+  /* A first and a last name count alike, so "grant" ranks Cary Grant by
+     airings beside everyone called Grant. One word never opens a person
+     straight away while others share it. */
+  const one=!q.includes(' ');
+  const rank=(n,fuzzy)=>n===q&&!one?0:(' '+n).includes(' '+q)?1:score1(n,n,q,q,fuzzy);
+  const find=fuzzy=>ACTORS.map(a=>[rank(a.n,fuzzy),a]).filter(h=>h[0]<Infinity);
   let hits=find(false);
   if(!hits.length&&q.length>3) hits=find(true);
   if(!hits.length){
