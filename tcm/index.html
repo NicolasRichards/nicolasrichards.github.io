@@ -122,6 +122,9 @@
   button.copy{cursor:pointer; background:transparent; color:var(--accent);
     border:1px solid var(--border); border-radius:6px; padding:.35rem .75rem;
     font-family:'Lora',Georgia,serif; font-size:.82rem}
+  table.films td:last-child,table.films th:last-child{text-align:right; padding-right:0}
+  table.films a{color:var(--accent); text-decoration:none}
+  table.films a:hover{color:var(--accent-hov); text-decoration:underline}
   button.copy:hover{border-color:var(--accent); color:var(--accent-hov)}
 </style>
 </head>
@@ -221,6 +224,18 @@
         <details><summary>Show as table</summary><div id="tTop"></div></details>
       </section>
 
+      <section id="actor-lookup">
+        <h2>Look up an actor</h2>
+        <p class="note">How often has TCM shown an actor&rsquo;s films? This counts every
+        credited role, large or small, for the years and film types chosen in the bar above.</p>
+        <div class="look">
+          <input type="search" id="aq" autocomplete="off" spellcheck="false"
+                 placeholder="e.g. judy garland" aria-label="Actor name">
+        </div>
+        <div id="ahits" aria-live="polite"></div>
+        <div id="afound"></div>
+      </section>
+
       <section>
         <h2>Download this data</h2>
         <p class="note">Both downloads cover only the years currently selected above.</p>
@@ -299,6 +314,7 @@ async function boot(){
   $('#built').textContent='Updated '+S.meta.built.replace('T',' ');
   $('#since').textContent=since();
   S.meta.caveats.forEach(c=>{const li=document.createElement('li');li.textContent=c;$('#caveats').append(li)});
+  if(!S.meta.cast_full) $('#actor-lookup').remove();   /* data file not published yet */
   $('#app').hidden=true; $('#main').hidden=false;
   $('#q').disabled=false; $('#qy').disabled=false;
   $('#q').placeholder='e.g. philadelphia story';
@@ -585,6 +601,7 @@ function render(){
   barsVertical($('#cDecade'),dr,S.measure==='airings'?'airings':'distinct films');
   table($('#tDecade'),dr,['Decade',S.measure==='airings'?'Airings':'Films']);
   renderTop();
+  renderActor();
   $('#dlNote').textContent=`${S.sel.size} year${S.sel.size>1?'s':''} selected`;
 }
 
@@ -1067,7 +1084,7 @@ const filmSlug=e=>slugOf(e.title)+(e.year?'-'+e.year:'');
 function filmUrl(e){
   const u=new URL(location.href);
   u.searchParams.delete('movie');
-  if(e) u.searchParams.set('film',filmSlug(e)); else u.searchParams.delete('film');
+  if(e){ u.searchParams.delete('actor'); u.searchParams.set('film',filmSlug(e)); } else u.searchParams.delete('film');
   u.hash='';
   return u;
 }
@@ -1086,7 +1103,10 @@ function openFilm(e,mode){ setFilmUrl(e,mode); showFilm(e); }
 
 async function openFromUrl(first){
   const p=new URLSearchParams(location.search);
-  const raw=clean(p.get('film')||p.get('movie')||'');
+  const raw=clean(p.get('film')||p.get('movie')||''), who=clean(p.get('actor')||'');
+  if(!raw&&$('#aq')){
+    if(who) openActorFromUrl(who,first); else if(!first) clearActor();
+  }
   if(!raw){
     if(!first){
       const st=history.state||{};
@@ -1122,6 +1142,150 @@ $('#qy').onchange=search;
 $('#q').onkeydown=ev=>{
   if(ev.key==='Enter'){ ev.preventDefault(); clearTimeout(_st); search(); }
   if(ev.key==='Escape'){ $('#q').value=''; $('#hits').innerHTML=''; $('#found').innerHTML=''; setFilmUrl(null,'replace'); }
+};
+
+/* ---------------- actor lookup --------------------------------------- */
+/* credits-cast-full.json holds every billed role, where credits-cast.json
+   stops at the depth the rankings use. It is large, so it is fetched only
+   when someone uses this search. */
+let ACTORS=null, _castFull=null, ACTOR=null, _aseq=0;
+function needCastFull(){
+  if(!_castFull) _castFull=fetch(DATA+'credits-cast-full.json')
+    .then(r=>{ if(!r.ok) throw new Error(r.status); return r.json(); })
+    .then(o=>{ S.castFull=o;
+      ACTORS=Object.keys(o.people).map(name=>({name:name,n:norm(name)})).filter(a=>a.n); })
+    .catch(err=>{ _castFull=null; throw err; });
+  return _castFull;
+}
+/* One row per film: the same title and year under two ids is one film. */
+function actorFilms(a,tot){
+  const g=new Map();
+  for(const i of S.castFull.people[a.name]){
+    const id=S.castFull.ids[i], rec=S.titles[id], c=tot[id];
+    if(!c||!rec) continue;
+    const key=noArt(norm(rec[0]))+'|'+rec[1], f=g.get(key);
+    if(f) f.value+=c; else g.set(key,{id:id,title:clean(rec[0]),year:rec[1],kind:rec[2]||'',value:c});
+  }
+  return [...g.values()].sort((x,y)=>y.value-x.value||
+    noArt(norm(x.title)).localeCompare(noArt(norm(y.title)),undefined,{numeric:true})||x.year-y.year);
+}
+const sumPlays=films=>films.reduce((n,f)=>n+f.value,0);
+function actorUrl(a){
+  const u=new URL(location.href);
+  ['film','movie','actor'].forEach(k=>u.searchParams.delete(k));
+  if(a) u.searchParams.set('actor',slugOf(a.name));
+  u.hash='';
+  return u;
+}
+/* Naming an actor replaces any film in the address; clearing one leaves a
+   film's address alone. */
+function setActorUrl(a){
+  if(!history.replaceState) return;
+  if(!a&&!new URLSearchParams(location.search).has('actor')) return;
+  history.replaceState(history.state,'',actorUrl(a));
+}
+function clearActor(){
+  ACTOR=null; _aseq++; $('#aq').value=''; $('#ahits').innerHTML=''; $('#afound').innerHTML='';
+}
+async function searchActor(){
+  const seq=++_aseq, raw=$('#aq').value.trim(), q=norm(raw);
+  ACTOR=null; $('#afound').innerHTML=''; setActorUrl(null);
+  if(q.length<2){ $('#ahits').innerHTML=''; return; }
+  if(!ACTORS) $('#ahits').innerHTML='<p class="sub">Loading cast lists&hellip;</p>';
+  try{ await needCastFull(); }
+  catch(err){ if(seq===_aseq) $('#ahits').innerHTML=
+    '<p class="sub">Could not load the cast lists. Try again in a moment.</p>'; return; }
+  if(seq!==_aseq) return;
+  /* A first and a last name count alike, so "grant" ranks Cary Grant by
+     airings beside everyone called Grant. One word never opens a person
+     straight away while others share it. */
+  const one=!q.includes(' ');
+  const rank=(n,fuzzy)=>n===q&&!one?0:(' '+n).includes(' '+q)?1:score1(n,n,q,q,fuzzy);
+  const find=fuzzy=>ACTORS.map(a=>[rank(a.n,fuzzy),a]).filter(h=>h[0]<Infinity);
+  let hits=find(false);
+  if(!hits.length&&q.length>3) hits=find(true);
+  if(!hits.length){
+    $('#ahits').innerHTML='<p class="sub">Nobody matching &ldquo;'+esc(raw)+
+      '&rdquo; is in the cast lists.</p>';
+    return;
+  }
+  const exact=hits.filter(h=>h[0]===0);
+  if(exact.length===1||hits.length===1){ openActor((exact[0]||hits[0])[1]); return; }
+  const tot=filmTotals();
+  hits=hits.map(h=>[h[0],h[1],sumPlays(actorFilms(h[1],tot))])
+    .sort((a,b)=>a[0]-b[0]||b[2]-a[2]||a[1].name.localeCompare(b[1].name));
+  const top=hits.slice(0,25);
+  $('#ahits').innerHTML='<ul class="hits">'+top.map((h,i)=>
+    '<li><button class="hit" data-i="'+i+'">'+esc(h[1].name)+' <span class="sub">\u2014 '+
+    fmt(h[2])+' airing'+(h[2]===1?'':'s')+'</span></button></li>').join('')+'</ul>'+
+    (hits.length>top.length?'<p class="sub">Showing the first '+top.length+' of '+
+      fmt(hits.length)+' names. Type more of the name to narrow it.</p>':'');
+  $('#ahits').querySelectorAll('.hit').forEach(b=>b.onclick=()=>openActor(top[+b.dataset.i][1]));
+}
+function openActor(a){
+  ACTOR={a:a,all:false}; $('#ahits').innerHTML=''; setActorUrl(a); renderActor();
+}
+/* Redrawn by render(), so the year bar and Include boxes change it too. */
+function renderActor(){
+  if(!ACTOR||!S.castFull) return;
+  const a=ACTOR.a, films=actorFilms(a,filmTotals()), n=sumPlays(films), MAX=25;
+  const ys=selYears(), run=ys.every((y,i)=>!i||+y===+ys[i-1]+1);
+  const when=ys.length===S.years.length?'since '+since()
+    :'in '+(ys.length>2&&run?ys[0]+'\u2013'+ys[ys.length-1]:ys.join(', '));
+  const left=['short','cartoon','documentary'].filter(c=>!S.cats[c])
+    .map(c=>({short:'shorts',cartoon:'cartoons',documentary:'documentaries'})[c]);
+  const shown=ACTOR.all?films:films.slice(0,MAX);
+  $('#afound').innerHTML='<div class="found"><h3>'+esc(a.name)+'</h3>'+
+    '<div class="share"><button class="copy" type="button" id="copyActor">Copy link to this actor</button>'+
+    '<span class="sub" id="copyActorMsg" aria-live="polite"></span></div>'+
+    '<div class="bignum">'+fmt(n)+'</div>'+
+    '<p class="sub" style="margin:.15rem 0 0">airing'+(n===1?'':'s')+' of '+fmt(films.length)+
+      ' title'+(films.length===1?'':'s')+' '+when+(left.length?', leaving out '+left.join(' and ').replace(/ and (?=.* and )/,', '):'')+'</p>'+
+    (films.length?'<table class="films"><thead><tr><th>Title</th><th>Airings</th></tr></thead><tbody>'+
+      shown.map((f,i)=>'<tr><td><a href="?film='+esc(slugOf(f.title)+'-'+f.year)+'" data-i="'+i+'">'+
+        esc(f.title)+'</a> <span class="sub">('+f.year+
+        (f.kind&&f.kind!=='feature'?', '+esc(f.kind):'')+')</span></td><td>'+fmt(f.value)+'</td></tr>').join('')+
+      '</tbody></table>':'')+
+    (films.length>shown.length?'<p style="margin:.9rem 0 0"><button class="copy" type="button" id="allActor">Show all '+
+      fmt(films.length)+' titles</button></p>':'')+
+    '<p class="sub" style="margin-top:1rem">Includes bit parts, voice work and clips in compilations '+
+    'wherever the cast list names the actor. Some titles have no cast on file, and two people '+
+    'who share a name are counted together.</p></div>';
+  const cb=$('#copyActor');
+  cb.onclick=()=>{
+    const url=actorUrl(a).href, done=t=>{ const m=$('#copyActorMsg'); if(m) m.textContent=t; };
+    if(navigator.clipboard&&navigator.clipboard.writeText)
+      navigator.clipboard.writeText(url).then(()=>done('Copied.'),()=>done(url));
+    else done(url);
+  };
+  const more=$('#allActor'); if(more) more.onclick=()=>{ ACTOR.all=true; renderActor(); };
+  $('#afound').querySelectorAll('a[data-i]').forEach(l=>l.onclick=async ev=>{
+    if(ev.metaKey||ev.ctrlKey||ev.shiftKey||ev.button) return;   /* new tab */
+    ev.preventDefault();
+    const id=shown[+l.dataset.i].id;
+    if(!IDX){ await legacyIndexData(); if(!IDX) buildIndex(); }
+    const e=IDX.find(x=>x.ids.includes(id)); if(!e) return;
+    /* Keep the actor's address on this entry so Back returns here. */
+    setActorUrl(a);
+    $('#q').value=e.title; $('#qy').value=''; $('#hits').innerHTML='';
+    openFilm(e,'push');
+    $('#lookup').scrollIntoView();
+  });
+}
+async function openActorFromUrl(who,first){
+  const slug=slugOf(who), seq=++_aseq;
+  $('#aq').value=who.replace(/-/g,' ');
+  try{ await needCastFull(); }catch(err){ return searchActor(); }
+  if(seq!==_aseq) return;
+  const a=ACTORS.find(x=>slugOf(x.name)===slug);
+  if(a){ $('#aq').value=a.name; openActor(a); } else await searchActor();
+  $('#actor-lookup').scrollIntoView();
+}
+let _at;
+$('#aq').oninput=()=>{clearTimeout(_at); _at=setTimeout(searchActor,200)};
+$('#aq').onkeydown=ev=>{
+  if(ev.key==='Enter'){ ev.preventDefault(); clearTimeout(_at); searchActor(); }
+  if(ev.key==='Escape'){ clearTimeout(_at); clearActor(); setActorUrl(null); }
 };
 
 /* Contents list, derived from the sections themselves so it cannot drift. */
